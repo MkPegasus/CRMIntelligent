@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, formatRelativeTime, getInitials } from '@/utils'
 import { getUserById } from '@/services/mockData'
 import type { Lead, LeadStatus, Priority } from '@/types'
@@ -74,7 +74,7 @@ const priorityColors: Record<Priority, string> = {
 
 export function LeadsPage() {
   const { user, hasPermission } = useAuth()
-  const { leads } = useCRMStore()
+  const { leads } = useCrmStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')

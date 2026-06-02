@@ -1,11 +1,11 @@
 import { Outlet } from 'react-router-dom'
 import { cn } from '@/utils'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { Sidebar } from '@/components/Sidebar'
 import { TopNav } from '@/components/TopNav'
 
 export function MainLayout() {
-  const { sidebarCollapsed } = useCRMStore()
+  const { sidebarCollapsed } = useCrmStore()
 
   return (
     <div className="min-h-screen bg-background">

@@ -1,7 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { cn } from '@/utils'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import type { UserRole } from '@/types'
 import {
   LayoutDashboard,
@@ -95,7 +95,7 @@ const navItems: NavItemConfig[] = [
 
 export function Sidebar() {
   const { user } = useAuth()
-  const { sidebarCollapsed, toggleSidebar } = useCRMStore()
+  const { sidebarCollapsed, toggleSidebar } = useCrmStore()
   const location = useLocation()
 
   if (!user) return null

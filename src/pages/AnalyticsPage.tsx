@@ -1,5 +1,5 @@
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { mockTeamMembers } from '@/services/mockData'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -86,7 +86,7 @@ const pipelineByStage = [
 
 export function AnalyticsPage() {
   const { user, hasPermission } = useAuth()
-  const { leads } = useCRMStore()
+  const { leads } = useCrmStore()
 
   if (!user || !hasPermission('view_analytics')) {
     return (

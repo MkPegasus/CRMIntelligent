@@ -19,7 +19,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, formatRelativeTime, getInitials } from '@/utils'
 import { getUserById } from '@/services/mockData'
 import type { Lead, LeadStatus } from '@/types'
@@ -188,7 +188,7 @@ function PipelineColumn({ stage, leads }: PipelineColumnProps) {
 
 export function PipelinePage() {
   const { user } = useAuth()
-  const { leads, updateLeadStatus } = useCRMStore()
+  const { leads, updateLeadStatus } = useCrmStore()
   const [activeId, setActiveId] = useState<string | null>(null)
 
   const sensors = useSensors(

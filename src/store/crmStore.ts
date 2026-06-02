@@ -1,10 +1,11 @@
 import { create } from 'zustand'
-import type { Lead, Task, LeadStatus } from '@/types'
-import { mockLeads, mockTasks } from '@/services/mockData'
+import type { Lead, Task, LeadStatus, User } from '@/types'
+import { mockLeads, mockTasks, mockUsers } from '@/services/mockData'
 
 interface CRMState {
   leads: Lead[]
   tasks: Task[]
+  users: User[]
   sidebarCollapsed: boolean
   
   // Lead actions
@@ -19,9 +20,10 @@ interface CRMState {
   setSidebarCollapsed: (collapsed: boolean) => void
 }
 
-export const useCRMStore = create<CRMState>((set) => ({
+export const useCrmStore = create<CRMState>((set) => ({
   leads: mockLeads,
   tasks: mockTasks,
+  users: mockUsers,
   sidebarCollapsed: false,
   
   updateLeadStatus: (leadId, status) =>

@@ -1,6 +1,6 @@
 import { useParams, Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, formatDate, formatRelativeTime, getInitials } from '@/utils'
 import { getLeadById, getUserById, getInteractionsByLead, getTasksByUser } from '@/services/mockData'
 import type { LeadStatus, InteractionType } from '@/types'
@@ -78,7 +78,7 @@ const interactionColors: Record<InteractionType, string> = {
 export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
-  const { leads, tasks, updateLeadStatus } = useCRMStore()
+  const { leads, tasks, updateLeadStatus } = useCrmStore()
 
   const lead = leads.find(l => l.id === id) || getLeadById(id || '')
   const assignedUser = lead ? getUserById(lead.assignedTo) : null

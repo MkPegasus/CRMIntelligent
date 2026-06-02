@@ -1,6 +1,6 @@
 import { useAuth } from '@/contexts/AuthContext'
 import { cn, getInitials } from '@/utils'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import type { UserRole } from '@/types'
 import {
   Bell,
@@ -38,7 +38,7 @@ const roleColors: Record<UserRole, string> = {
 
 export function TopNav() {
   const { user, logout, switchRole } = useAuth()
-  const { sidebarCollapsed } = useCRMStore()
+  const { sidebarCollapsed } = useCrmStore()
 
   if (!user) return null
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatDate, getInitials } from '@/utils'
 import { getUserById, getLeadById } from '@/services/mockData'
 import type { Task, TaskStatus, Priority } from '@/types'
@@ -71,7 +71,7 @@ const statusIcons: Record<TaskStatus, typeof Circle> = {
 
 export function TasksPage() {
   const { user } = useAuth()
-  const { tasks, updateTaskStatus } = useCRMStore()
+  const { tasks, updateTaskStatus } = useCrmStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [activeTab, setActiveTab] = useState('all')

@@ -9,6 +9,8 @@ export const mockUsers: User[] = [
     role: 'sales_rep',
     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah',
     teamId: 'team-1',
+    isActive: true,
+    lastActive: '2024-01-23T14:30:00Z',
   },
   {
     id: 'user-2',
@@ -17,14 +19,18 @@ export const mockUsers: User[] = [
     role: 'sales_rep',
     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Michael',
     teamId: 'team-1',
+    isActive: true,
+    lastActive: '2024-01-23T12:15:00Z',
   },
   {
     id: 'user-3',
     name: 'Emily Rodriguez',
     email: 'emily.rodriguez@company.com',
-    role: 'sales_manager',
+    role: 'manager',
     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Emily',
     teamId: 'team-1',
+    isActive: true,
+    lastActive: '2024-01-23T10:00:00Z',
   },
   {
     id: 'user-4',
@@ -32,6 +38,18 @@ export const mockUsers: User[] = [
     email: 'david.kim@company.com',
     role: 'admin',
     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=David',
+    isActive: true,
+    lastActive: '2024-01-23T09:45:00Z',
+  },
+  {
+    id: 'user-5',
+    name: 'Rachel Green',
+    email: 'rachel.green@company.com',
+    role: 'viewer',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rachel',
+    teamId: 'team-1',
+    isActive: false,
+    lastActive: '2024-01-10T16:00:00Z',
   },
 ]
 

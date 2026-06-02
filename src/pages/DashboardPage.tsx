@@ -1,5 +1,5 @@
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, formatRelativeTime, getInitials } from '@/utils'
 import { mockActivityLog, mockTeamMembers, getUserById } from '@/services/mockData'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -72,7 +72,7 @@ const statusColors = {
 
 export function DashboardPage() {
   const { user, hasPermission } = useAuth()
-  const { leads, tasks } = useCRMStore()
+  const { leads, tasks } = useCrmStore()
 
   if (!user) return null
 

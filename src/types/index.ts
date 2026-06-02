@@ -1,5 +1,5 @@
 // User roles
-export type UserRole = 'sales_rep' | 'sales_manager' | 'admin'
+export type UserRole = 'admin' | 'manager' | 'sales_rep' | 'viewer'
 
 export interface User {
   id: string
@@ -8,6 +8,8 @@ export interface User {
   role: UserRole
   avatar?: string
   teamId?: string
+  isActive: boolean
+  lastActive: string
 }
 
 // Lead and Pipeline

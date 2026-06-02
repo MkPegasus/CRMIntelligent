@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCRMStore } from '@/store/crmStore'
+import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, getInitials } from '@/utils'
 import { getUserById } from '@/services/mockData'
 import type { Lead } from '@/types'
@@ -46,7 +46,7 @@ const priorityColors = {
 
 export function AIAssistantPage() {
   const { user } = useAuth()
-  const { leads } = useCRMStore()
+  const { leads } = useCrmStore()
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [generatedEmail, setGeneratedEmail] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
