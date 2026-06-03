@@ -7,7 +7,6 @@ export interface User {
   email: string
   role: UserRole
   avatar?: string
-  teamId?: string
   isActive: boolean
   lastActive: string
 }

@@ -1,15 +1,12 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { cn, formatDate, formatRelativeTime, getInitials } from '@/utils'
-import { mockInteractions, getUserById, getLeadById } from '@/services/mockData'
-import type { InteractionType } from '@/types'
+import { cn, formatDate, formatRelativeTime } from '@/utils'
+import { interactionService } from '@/lib/services'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
@@ -27,14 +24,28 @@ import {
   CheckSquare,
   Clock,
   Building2,
+  Loader2,
 } from 'lucide-react'
+import { useToast } from '@/../hooks/use-toast'
 
-const interactionTypes: { id: InteractionType; label: string; icon: typeof Phone }[] = [
-  { id: 'call', label: 'Call', icon: Phone },
-  { id: 'email', label: 'Email', icon: Mail },
-  { id: 'meeting', label: 'Meeting', icon: Video },
-  { id: 'note', label: 'Note', icon: FileText },
-  { id: 'task', label: 'Task', icon: CheckSquare },
+type InteractionType = 'call' | 'email' | 'meeting' | 'note' | 'task'
+
+interface Interaction {
+  id: number
+  type: InteractionType
+  contenu: string
+  leadId: number
+  userId: number
+  userName: string
+  createdAt: string
+}
+
+const interactionTypes = [
+  { id: 'call' as InteractionType, label: 'Call', icon: Phone },
+  { id: 'email' as InteractionType, label: 'Email', icon: Mail },
+  { id: 'meeting' as InteractionType, label: 'Meeting', icon: Video },
+  { id: 'note' as InteractionType, label: 'Note', icon: FileText },
+  { id: 'task' as InteractionType, label: 'Task', icon: CheckSquare },
 ]
 
 const interactionColors: Record<InteractionType, string> = {
@@ -47,109 +58,91 @@ const interactionColors: Record<InteractionType, string> = {
 
 export function InteractionsPage() {
   const { user } = useAuth()
+  const { toast } = useToast()
+  const [interactions, setInteractions] = useState<Interaction[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
 
+  useEffect(() => {
+    interactionService.getAll()
+      .then(res => setInteractions(res.data))
+      .catch(() => toast({ title: 'Erreur', description: 'Impossible de charger les interactions.', variant: 'destructive' }))
+      .finally(() => setLoading(false))
+  }, [])
+
   if (!user) return null
 
-  let filteredInteractions = [...mockInteractions].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  )
+  const filtered = interactions
+    .filter(i => typeFilter === 'all' || i.type === typeFilter)
+    .filter(i => {
+      if (!searchQuery) return true
+      const q = searchQuery.toLowerCase()
+      return i.contenu.toLowerCase().includes(q) || i.userName.toLowerCase().includes(q)
+    })
 
-  if (searchQuery) {
-    const query = searchQuery.toLowerCase()
-    filteredInteractions = filteredInteractions.filter(
-      i =>
-        i.title.toLowerCase().includes(query) ||
-        i.content.toLowerCase().includes(query)
-    )
-  }
-
-  if (typeFilter !== 'all') {
-    filteredInteractions = filteredInteractions.filter(i => i.type === typeFilter)
-  }
-
-  // Stats
-  const callCount = mockInteractions.filter(i => i.type === 'call').length
-  const emailCount = mockInteractions.filter(i => i.type === 'email').length
-  const meetingCount = mockInteractions.filter(i => i.type === 'meeting').length
-  const totalDuration = mockInteractions
-    .filter(i => i.duration)
-    .reduce((sum, i) => sum + (i.duration || 0), 0)
+  const count = (type: InteractionType) => interactions.filter(i => i.type === type).length
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Interactions</h1>
-          <p className="text-muted-foreground">
-            Track all customer interactions and communications
-          </p>
+          <p className="text-muted-foreground">Track all customer interactions and communications</p>
         </div>
         <Button>
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4 mr-2" />
           Log Interaction
         </Button>
       </div>
 
-      {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Calls
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Calls</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2">
               <Phone className="h-5 w-5 text-green-600" />
-              <span className="text-2xl font-bold">{callCount}</span>
+              <span className="text-2xl font-bold">{count('call')}</span>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Emails
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Emails</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2">
               <Mail className="h-5 w-5 text-blue-600" />
-              <span className="text-2xl font-bold">{emailCount}</span>
+              <span className="text-2xl font-bold">{count('email')}</span>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Meetings
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Meetings</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2">
               <Video className="h-5 w-5 text-purple-600" />
-              <span className="text-2xl font-bold">{meetingCount}</span>
+              <span className="text-2xl font-bold">{count('meeting')}</span>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Time
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2">
               <Clock className="h-5 w-5 text-amber-600" />
-              <span className="text-2xl font-bold">{totalDuration}m</span>
+              <span className="text-2xl font-bold">{interactions.length}</span>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filters */}
       <Card>
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
@@ -168,10 +161,8 @@ export function InteractionsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Types</SelectItem>
-                {interactionTypes.map((type) => (
-                  <SelectItem key={type.id} value={type.id}>
-                    {type.label}
-                  </SelectItem>
+                {interactionTypes.map(t => (
+                  <SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -179,83 +170,69 @@ export function InteractionsPage() {
         </CardContent>
       </Card>
 
-      {/* Interactions Timeline */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Interaction Timeline</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-6">
-            {filteredInteractions.map((interaction, index) => {
-              const interactionType = interactionTypes.find(t => t.id === interaction.type)
-              const Icon = interactionType?.icon || FileText
-              const interactionUser = getUserById(interaction.userId)
-              const lead = getLeadById(interaction.leadId)
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {filtered.length === 0 ? (
+                <p className="text-center py-8 text-muted-foreground">No interactions found.</p>
+              ) : (
+                filtered.map((interaction, index) => {
+                  const typeDef = interactionTypes.find(t => t.id === interaction.type)
+                  const Icon = typeDef?.icon || FileText
 
-              return (
-                <div key={interaction.id} className="relative flex gap-4">
-                  {index < filteredInteractions.length - 1 && (
-                    <div className="absolute left-5 top-12 bottom-0 w-px bg-border" />
-                  )}
-                  <div className={cn(
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                    interactionColors[interaction.type]
-                  )}>
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="font-medium">{interaction.title}</p>
-                        {lead && (
-                          <Link 
-                            to={`/leads/${lead.id}`}
-                            className="flex items-center gap-1 text-sm text-primary hover:underline mt-0.5"
-                          >
-                            <Building2 className="h-3 w-3" />
-                            {lead.company} - {lead.name}
-                          </Link>
-                        )}
+                  return (
+                    <div key={interaction.id} className="relative flex gap-4">
+                      {index < filtered.length - 1 && (
+                        <div className="absolute left-5 top-12 bottom-0 w-px bg-border" />
+                      )}
+                      <div className={cn(
+                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                        interactionColors[interaction.type]
+                      )}>
+                        <Icon className="h-5 w-5" />
                       </div>
-                      <div className="text-right">
-                        <p className="text-sm text-muted-foreground">
-                          {formatRelativeTime(interaction.createdAt)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatDate(interaction.createdAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{interaction.content}</p>
-                    <div className="flex items-center gap-4 pt-1">
-                      {interactionUser && (
-                        <div className="flex items-center gap-2">
-                          <Avatar className="h-6 w-6">
-                            <AvatarImage src={interactionUser.avatar} />
-                            <AvatarFallback className="text-[10px]">
-                              {getInitials(interactionUser.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="text-xs text-muted-foreground">
-                            {interactionUser.name}
-                          </span>
+                      <div className="flex-1 space-y-1">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <Link
+                              to={`/leads/${interaction.leadId}`}
+                              className="flex items-center gap-1 text-sm text-primary hover:underline"
+                            >
+                              <Building2 className="h-3 w-3" />
+                              Lead #{interaction.leadId}
+                            </Link>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm text-muted-foreground">
+                              {formatRelativeTime(interaction.createdAt)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatDate(interaction.createdAt)}
+                            </p>
+                          </div>
                         </div>
-                      )}
-                      {interaction.duration && (
-                        <Badge variant="secondary" className="text-xs">
-                          <Clock className="h-3 w-3 mr-1" />
-                          {interaction.duration} min
-                        </Badge>
-                      )}
-                      <Badge className={interactionColors[interaction.type]}>
-                        {interactionType?.label}
-                      </Badge>
+                        <p className="text-sm text-muted-foreground">{interaction.contenu}</p>
+                        <div className="flex items-center gap-4 pt-1">
+                          <span className="text-xs text-muted-foreground">{interaction.userName}</span>
+                          <Badge className={interactionColors[interaction.type]}>
+                            {typeDef?.label}
+                          </Badge>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                  )
+                })
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

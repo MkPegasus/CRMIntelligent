@@ -1,14 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCrmStore } from '@/store/crmStore'
-import { cn, formatDate, getInitials } from '@/utils'
-import { getUserById, getLeadById } from '@/services/mockData'
-import type { Task, TaskStatus, Priority } from '@/types'
+import { cn, formatDate } from '@/utils'
+import { taskService } from '@/lib/services'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -36,33 +33,37 @@ import {
   Circle,
   AlertCircle,
   Link as LinkIcon,
-  Edit,
-  Trash2,
+  Loader2,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useToast } from '@/../hooks/use-toast'
 
-const statusLabels: Record<TaskStatus, string> = {
+interface Task {
+  id: number
+  titre: string
+  deadline: string
+  statut: string
+  leadId: number
+  userId: number
+  userName: string
+  createdAt: string
+}
+
+const statusLabels: Record<string, string> = {
   pending: 'Pending',
   in_progress: 'In Progress',
   completed: 'Completed',
   cancelled: 'Cancelled',
 }
 
-const statusColors: Record<TaskStatus, string> = {
+const statusColors: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-700',
   in_progress: 'bg-blue-100 text-blue-700',
   completed: 'bg-green-100 text-green-700',
   cancelled: 'bg-slate-100 text-slate-700',
 }
 
-const priorityColors: Record<Priority, string> = {
-  low: 'bg-slate-100 text-slate-600',
-  medium: 'bg-blue-100 text-blue-600',
-  high: 'bg-amber-100 text-amber-600',
-  urgent: 'bg-red-100 text-red-600',
-}
-
-const statusIcons: Record<TaskStatus, typeof Circle> = {
+const statusIcons: Record<string, typeof Circle> = {
   pending: Circle,
   in_progress: Clock,
   completed: CheckCircle2,
@@ -71,131 +72,103 @@ const statusIcons: Record<TaskStatus, typeof Circle> = {
 
 export function TasksPage() {
   const { user } = useAuth()
-  const { tasks, updateTaskStatus } = useCrmStore()
+  const { toast } = useToast()
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [activeTab, setActiveTab] = useState('all')
+
+  useEffect(() => {
+    taskService.getAll()
+      .then(res => setTasks(res.data))
+      .catch(() => toast({ title: 'Erreur', description: 'Impossible de charger les tâches.', variant: 'destructive' }))
+      .finally(() => setLoading(false))
+  }, [])
 
   if (!user) return null
 
-  // Filter tasks based on role
-  let filteredTasks = user.role === 'sales_rep'
-    ? tasks.filter(t => t.assignedTo === user.id)
-    : tasks
+  const handleComplete = async (task: Task) => {
+    if (task.statut === 'completed') return
+    // Optimistic update
+    setTasks(prev => prev.map(t => t.id === task.id ? { ...t, statut: 'completed' } : t))
+    try {
+      await taskService.complete(task.id)
+      toast({ title: 'Tâche complétée' })
+    } catch {
+      setTasks(prev => prev.map(t => t.id === task.id ? { ...t, statut: task.statut } : t))
+      toast({ title: 'Erreur', variant: 'destructive' })
+    }
+  }
 
-  // Apply search
+  let filtered = tasks
+
   if (searchQuery) {
-    const query = searchQuery.toLowerCase()
-    filteredTasks = filteredTasks.filter(t =>
-      t.title.toLowerCase().includes(query)
-    )
+    const q = searchQuery.toLowerCase()
+    filtered = filtered.filter(t => t.titre.toLowerCase().includes(q))
   }
 
-  // Apply status filter
   if (statusFilter !== 'all') {
-    filteredTasks = filteredTasks.filter(t => t.status === statusFilter)
+    filtered = filtered.filter(t => t.statut === statusFilter)
   }
 
-  // Apply tab filter
   if (activeTab === 'today') {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const tomorrow = new Date(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    filteredTasks = filteredTasks.filter(t => {
-      const dueDate = new Date(t.dueDate)
-      return dueDate >= today && dueDate < tomorrow
+    const today = new Date(); today.setHours(0,0,0,0)
+    const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
+    filtered = filtered.filter(t => {
+      const d = new Date(t.deadline)
+      return d >= today && d < tomorrow
     })
   } else if (activeTab === 'overdue') {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    filteredTasks = filteredTasks.filter(t => {
-      const dueDate = new Date(t.dueDate)
-      return dueDate < today && t.status !== 'completed'
-    })
+    const today = new Date(); today.setHours(0,0,0,0)
+    filtered = filtered.filter(t => new Date(t.deadline) < today && t.statut !== 'completed')
   } else if (activeTab === 'upcoming') {
-    const today = new Date()
-    filteredTasks = filteredTasks.filter(t => {
-      const dueDate = new Date(t.dueDate)
-      return dueDate > today && t.status !== 'completed'
-    })
+    filtered = filtered.filter(t => new Date(t.deadline) > new Date() && t.statut !== 'completed')
   }
 
-  const handleToggleComplete = (taskId: string, currentStatus: TaskStatus) => {
-    const newStatus = currentStatus === 'completed' ? 'pending' : 'completed'
-    updateTaskStatus(taskId, newStatus)
-  }
-
-  // Stats
-  const pendingCount = tasks.filter(t => t.status === 'pending').length
-  const inProgressCount = tasks.filter(t => t.status === 'in_progress').length
-  const completedCount = tasks.filter(t => t.status === 'completed').length
-  const overdueCount = tasks.filter(t => {
-    const dueDate = new Date(t.dueDate)
-    return dueDate < new Date() && t.status !== 'completed'
-  }).length
+  const count = (statut: string) => tasks.filter(t => t.statut === statut).length
+  const overdueCount = tasks.filter(t => new Date(t.deadline) < new Date() && t.statut !== 'completed').length
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Tasks</h1>
-          <p className="text-muted-foreground">
-            Manage your tasks and follow-ups
-          </p>
+          <p className="text-muted-foreground">Manage your tasks and follow-ups</p>
         </div>
         <Button>
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4 mr-2" />
           Add Task
         </Button>
       </div>
 
-      {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Pending
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{pendingCount}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold">{count('pending')}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              In Progress
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">In Progress</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{inProgressCount}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold">{count('in_progress')}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Completed
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Completed</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{completedCount}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold text-green-600">{count('completed')}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Overdue
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Overdue</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">{overdueCount}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold text-red-600">{overdueCount}</div></CardContent>
         </Card>
       </div>
 
-      {/* Tabs & Filters */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="flex items-center justify-between">
           <TabsList>
@@ -221,9 +194,7 @@ export function TasksPage() {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 {Object.entries(statusLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -233,114 +204,72 @@ export function TasksPage() {
         <TabsContent value={activeTab} className="mt-6">
           <Card>
             <CardContent className="p-0">
-              <div className="divide-y">
-                {filteredTasks.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground">
-                    No tasks found
-                  </div>
-                ) : (
-                  filteredTasks.map((task) => {
-                    const assignedUser = getUserById(task.assignedTo)
-                    const linkedLead = task.leadId ? getLeadById(task.leadId) : null
-                    const StatusIcon = statusIcons[task.status]
-                    const isOverdue = new Date(task.dueDate) < new Date() && task.status !== 'completed'
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {filtered.length === 0 ? (
+                    <div className="py-12 text-center text-muted-foreground">No tasks found</div>
+                  ) : (
+                    filtered.map((task) => {
+                      const StatusIcon = statusIcons[task.statut] ?? Circle
+                      const isOverdue = new Date(task.deadline) < new Date() && task.statut !== 'completed'
 
-                    return (
-                      <div
-                        key={task.id}
-                        className="flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors"
-                      >
-                        <Checkbox
-                          checked={task.status === 'completed'}
-                          onCheckedChange={() => handleToggleComplete(task.id, task.status)}
-                          className="h-5 w-5"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <p className={cn(
-                              'font-medium',
-                              task.status === 'completed' && 'line-through text-muted-foreground'
-                            )}>
-                              {task.title}
-                            </p>
-                            <Badge className={priorityColors[task.priority]}>
-                              {task.priority}
-                            </Badge>
+                      return (
+                        <div key={task.id} className="flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors">
+                          <Checkbox
+                            checked={task.statut === 'completed'}
+                            onCheckedChange={() => handleComplete(task)}
+                            className="h-5 w-5"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <p className={cn('font-medium', task.statut === 'completed' && 'line-through text-muted-foreground')}>
+                                {task.titre}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-4 mt-1 text-xs text-muted-foreground">
+                              <span className={cn('flex items-center gap-1', isOverdue && 'text-red-600')}>
+                                <Calendar className="h-3 w-3" />
+                                {formatDate(task.deadline)}
+                                {isOverdue && ' (Overdue)'}
+                              </span>
+                              {task.leadId && (
+                                <Link to={`/leads/${task.leadId}`} className="flex items-center gap-1 text-primary hover:underline">
+                                  <LinkIcon className="h-3 w-3" />
+                                  Lead #{task.leadId}
+                                </Link>
+                              )}
+                              <span>{task.userName}</span>
+                            </div>
                           </div>
-                          {task.description && (
-                            <p className="text-sm text-muted-foreground truncate">
-                              {task.description}
-                            </p>
-                          )}
-                          <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                            <span className={cn(
-                              'flex items-center gap-1',
-                              isOverdue && 'text-red-600'
-                            )}>
-                              <Calendar className="h-3 w-3" />
-                              {formatDate(task.dueDate)}
-                              {isOverdue && ' (Overdue)'}
-                            </span>
-                            {linkedLead && (
-                              <Link 
-                                to={`/leads/${linkedLead.id}`}
-                                className="flex items-center gap-1 text-primary hover:underline"
-                              >
-                                <LinkIcon className="h-3 w-3" />
-                                {linkedLead.company}
-                              </Link>
-                            )}
-                          </div>
+                          <Badge className={statusColors[task.statut] ?? ''}>
+                            <StatusIcon className="h-3 w-3 mr-1" />
+                            {statusLabels[task.statut] ?? task.statut}
+                          </Badge>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => handleComplete(task)}>
+                                <CheckCircle2 className="mr-2 h-4 w-4" />
+                                Mark Complete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
-                        <Badge className={statusColors[task.status]}>
-                          <StatusIcon className="h-3 w-3 mr-1" />
-                          {statusLabels[task.status]}
-                        </Badge>
-                        {assignedUser && (
-                          <Avatar className="h-8 w-8">
-                            <AvatarImage src={assignedUser.avatar} />
-                            <AvatarFallback className="text-xs">
-                              {getInitials(assignedUser.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                        )}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem>
-                              <Edit className="mr-2 h-4 w-4" />
-                              Edit Task
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => updateTaskStatus(task.id, 'in_progress')}
-                            >
-                              <Clock className="mr-2 h-4 w-4" />
-                              Mark In Progress
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => updateTaskStatus(task.id, 'completed')}
-                            >
-                              <CheckCircle2 className="mr-2 h-4 w-4" />
-                              Mark Complete
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem className="text-destructive">
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete Task
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
+                      )
+                    })
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

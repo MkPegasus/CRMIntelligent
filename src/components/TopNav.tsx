@@ -26,13 +26,13 @@ import { Badge } from '@/components/ui/badge'
 
 const roleLabels: Record<UserRole, string> = {
   sales_rep: 'Sales Representative',
-  sales_manager: 'Sales Manager',
+  manager: 'Sales Manager',
   admin: 'Administrator',
 }
 
 const roleColors: Record<UserRole, string> = {
   sales_rep: 'bg-blue-100 text-blue-700',
-  sales_manager: 'bg-purple-100 text-purple-700',
+  manager: 'bg-purple-100 text-purple-700',
   admin: 'bg-amber-100 text-amber-700',
 }
 
@@ -81,8 +81,8 @@ export function TopNav() {
                 Sales Representative
               </Badge>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => switchRole('sales_manager')}>
-              <Badge className={cn('mr-2', roleColors.sales_manager)}>
+            <DropdownMenuItem onClick={() => switchRole('manager')}>
+              <Badge className={cn('mr-2', roleColors.manager)}>
                 Sales Manager
               </Badge>
             </DropdownMenuItem>

@@ -1,154 +1,105 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  DndContext,
-  DragOverlay,
-  closestCorners,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  useDroppable,
-  type DragEndEvent,
-  type DragStartEvent,
+  DndContext, DragOverlay, closestCorners,
+  KeyboardSensor, PointerSensor,
+  useSensor, useSensors, useDroppable,
+  type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
+  SortableContext, sortableKeyboardCoordinates,
+  useSortable, verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCrmStore } from '@/store/crmStore'
-import { cn, formatCurrency, formatRelativeTime, getInitials } from '@/utils'
-import { getUserById } from '@/services/mockData'
-import type { Lead, LeadStatus } from '@/types'
+import { leadService } from '@/lib/services'
+import { cn, formatCurrency, formatRelativeTime } from '@/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import {
-  Clock,
-  DollarSign,
-  Plus,
-} from 'lucide-react'
+import { Clock, DollarSign, Plus } from 'lucide-react'
+import { useToast } from '@/../hooks/use-toast'
 
-const pipelineStages: { id: LeadStatus; label: string; barColor: string }[] = [
-  { id: 'new', label: 'New', barColor: 'bg-emerald-500' },
-  { id: 'contacted', label: 'Contacted', barColor: 'bg-teal-500' },
-  { id: 'interested', label: 'Interested', barColor: 'bg-violet-500' },
-  { id: 'proposal_sent', label: 'Proposal Sent', barColor: 'bg-pink-500' },
-  { id: 'won', label: 'Won', barColor: 'bg-green-600' },
-  { id: 'lost', label: 'Lost', barColor: 'bg-red-500' },
+// Statuts backend
+const pipelineStages = [
+  { id: 'nouveau',     label: 'Nouveau',     barColor: 'bg-emerald-500' },
+  { id: 'contacté',   label: 'Contacté',    barColor: 'bg-teal-500' },
+  { id: 'intéressé',  label: 'Intéressé',   barColor: 'bg-violet-500' },
+  { id: 'proposition',label: 'Proposition', barColor: 'bg-pink-500' },
+  { id: 'gagné',      label: 'Gagné',       barColor: 'bg-green-600' },
+  { id: 'perdu',      label: 'Perdu',       barColor: 'bg-red-500' },
 ]
 
-const priorityConfig = {
-  low: { label: 'low', className: 'bg-slate-100 text-slate-700' },
-  medium: { label: 'medium', className: 'bg-blue-100 text-blue-700' },
-  high: { label: 'high', className: 'bg-amber-100 text-amber-700' },
-  urgent: { label: 'urgent', className: 'bg-rose-100 text-rose-700' },
-}
-
-// Company type badge based on estimated value
-function getCompanyType(value: number): string {
-  if (value >= 100000) return 'Enterprise'
-  if (value >= 50000) return 'Mid-Market'
-  return 'SMB'
+function getCompanyType(amount: number): string {
+  if (amount >= 1000000) return 'Enterprise'
+  if (amount >= 500000) return 'Mid-Market'
+  return 'PME'
 }
 
 function getCompanyTypeStyle(type: string): string {
   switch (type) {
-    case 'Enterprise':
-      return 'bg-violet-100 text-violet-700'
-    case 'Mid-Market':
-      return 'bg-blue-100 text-blue-700'
-    default:
-      return 'bg-slate-100 text-slate-700'
+    case 'Enterprise': return 'bg-violet-100 text-violet-700'
+    case 'Mid-Market': return 'bg-blue-100 text-blue-700'
+    default: return 'bg-slate-100 text-slate-700'
   }
 }
 
+// ── LeadCard ────────────────────────────────────────────────────────────────
 interface LeadCardProps {
-  lead: Lead
+  lead: any
   isDragging?: boolean
 }
 
 function LeadCard({ lead, isDragging }: LeadCardProps) {
-  const assignedUser = getUserById(lead.assignedTo)
-  const companyType = getCompanyType(lead.estimatedValue)
-
+  const companyType = getCompanyType(lead.amount ?? 0)
+  
   return (
-    <div
-      className={cn(
-        'bg-white rounded-lg border border-slate-200 p-4 cursor-grab active:cursor-grabbing transition-all',
-        isDragging && 'shadow-xl ring-2 ring-primary/30 rotate-2'
-      )}
-    >
-      {/* Name and Company */}
+    <div className={cn(
+      'bg-white rounded-lg border border-slate-200 p-4 cursor-grab active:cursor-grabbing transition-all',
+      isDragging && 'shadow-xl ring-2 ring-primary/30 rotate-2'
+    )}>
+      {/* Titre + contact */}
       <div className="mb-3">
         <Link
           to={`/leads/${lead.id}`}
           className="font-semibold text-sm text-slate-900 hover:text-primary transition-colors block"
           onClick={(e) => isDragging && e.preventDefault()}
         >
-          {lead.name}
+          {lead.title}
         </Link>
-        <p className="text-xs text-slate-500 mt-0.5">{lead.company}</p>
+        <p className="text-xs text-slate-500 mt-0.5">
+          {lead.contactName ?? lead.accountName ?? '—'}
+        </p>
       </div>
 
-      {/* Priority Badge */}
-      <div className="mb-3">
-        <span
-          className={cn(
-            'inline-block px-2 py-0.5 rounded text-xs font-medium',
-            priorityConfig[lead.priority].className
-          )}
-        >
-          {priorityConfig[lead.priority].label}
+      {/* Montant */}
+      <div className="flex items-center gap-1.5 text-sm mb-3">
+        <DollarSign className="h-3.5 w-3.5 text-slate-400" />
+        <span className="font-medium text-slate-700">
+          {formatCurrency(lead.amount ?? 0)}
         </span>
       </div>
 
-      {/* Value and Time */}
-      <div className="space-y-2 mb-4">
-        <div className="flex items-center gap-1.5 text-sm">
-          <DollarSign className="h-3.5 w-3.5 text-slate-400" />
-          <span className="font-medium text-slate-700">
-            ${lead.estimatedValue.toLocaleString()}
-          </span>
+      {/* Date */}
+      {lead.createdAt && (
+        <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-4">
+          <Clock className="h-3.5 w-3.5" />
+          <span>{formatRelativeTime(lead.createdAt)}</span>
         </div>
-        {lead.lastInteraction && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Clock className="h-3.5 w-3.5" />
-            <span>{formatRelativeTime(lead.lastInteraction)}</span>
-          </div>
-        )}
-      </div>
+      )}
 
-      {/* Divider */}
       <div className="border-t border-slate-100 my-3" />
 
-      {/* Footer: Avatar + Name and Company Type */}
+      {/* Footer */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          {assignedUser && (
-            <>
-              <Avatar className="h-6 w-6">
-                <AvatarImage src={assignedUser.avatar} />
-                <AvatarFallback className="text-[10px] bg-slate-200 text-slate-600">
-                  {getInitials(assignedUser.name)}
-                </AvatarFallback>
-              </Avatar>
-              <span className="text-xs text-slate-600 truncate max-w-[80px]">
-                {assignedUser.name.split(' ')[0]}...
-              </span>
-            </>
-          )}
+          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
+            {lead.assignedUserName?.charAt(0) ?? '?'}
+          </div>
+          <span className="text-xs text-slate-600 truncate max-w-[80px]">
+            {lead.assignedUserName?.split(' ')[0] ?? '—'}
+          </span>
         </div>
-        <span
-          className={cn(
-            'px-2 py-0.5 rounded text-xs font-medium',
-            getCompanyTypeStyle(companyType)
-          )}
-        >
+        <span className={cn('px-2 py-0.5 rounded text-xs font-medium', getCompanyTypeStyle(companyType))}>
           {companyType}
         </span>
       </div>
@@ -156,19 +107,10 @@ function LeadCard({ lead, isDragging }: LeadCardProps) {
   )
 }
 
-interface SortableLeadCardProps {
-  lead: Lead
-}
-
-function SortableLeadCard({ lead }: SortableLeadCardProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: lead.id })
+// ── SortableLeadCard ─────────────────────────────────────────────────────────
+function SortableLeadCard({ lead }: { lead: any }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: lead.id })
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -184,22 +126,16 @@ function SortableLeadCard({ lead }: SortableLeadCardProps) {
   )
 }
 
-interface PipelineColumnProps {
-  stage: (typeof pipelineStages)[0]
-  leads: Lead[]
-}
+// ── PipelineColumn ───────────────────────────────────────────────────────────
+function PipelineColumn({ stage, leads }: { stage: typeof pipelineStages[0]; leads: any[] }) {
+  const totalValue = leads.reduce((sum, l) => sum + (l.amount ?? 0), 0)
 
-function PipelineColumn({ stage, leads }: PipelineColumnProps) {
-  const totalValue = leads.reduce((sum, lead) => sum + lead.estimatedValue, 0)
-
-  const { setNodeRef, isOver } = useDroppable({
-    id: stage.id,
-  })
+  const { setNodeRef, isOver } = useDroppable({ id: stage.id })
 
   const formatValue = (value: number) => {
-    if (value >= 1000000) return `$${(value / 1000000).toFixed(1)}M`
-    if (value >= 1000) return `$${(value / 1000).toFixed(0)}K`
-    return `$${value}`
+    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M FCFA`
+    if (value >= 1000) return `${(value / 1000).toFixed(0)}K FCFA`
+    return `${value} FCFA`
   }
 
   return (
@@ -210,130 +146,132 @@ function PipelineColumn({ stage, leads }: PipelineColumnProps) {
         isOver && 'bg-primary/5 rounded-lg'
       )}
     >
-      {/* Progress Bar */}
       <div className={cn('h-1.5 rounded-full mb-4', stage.barColor)} />
 
-      {/* Header */}
       <div className="flex items-center justify-between mb-4 px-1">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold text-slate-900">{stage.label}</h3>
-          <Badge
-            variant="secondary"
-            className="bg-slate-100 text-slate-600 hover:bg-slate-100 text-xs px-1.5 py-0"
-          >
+          <Badge variant="secondary" className="bg-slate-100 text-slate-600 text-xs px-1.5 py-0">
             {leads.length}
           </Badge>
         </div>
-        <span className="text-sm text-slate-500 font-medium">
-          {formatValue(totalValue)}
-        </span>
+        <span className="text-sm text-slate-500 font-medium">{formatValue(totalValue)}</span>
       </div>
 
-      {/* Cards Container */}
-      <SortableContext
-        items={leads.map((l) => l.id)}
-        strategy={verticalListSortingStrategy}
-      >
+      <SortableContext items={leads.map(l => l.id)} strategy={verticalListSortingStrategy}>
         <div className="flex-1 space-y-3 min-h-[200px]">
           {leads.length === 0 ? (
             <div className="flex items-center justify-center h-[120px] border-2 border-dashed border-slate-200 rounded-lg">
-              <p className="text-sm text-slate-400">No leads</p>
+              <p className="text-sm text-slate-400">Aucun lead</p>
             </div>
           ) : (
-            leads.map((lead) => <SortableLeadCard key={lead.id} lead={lead} />)
+            leads.map(lead => <SortableLeadCard key={lead.id} lead={lead} />)
           )}
         </div>
       </SortableContext>
 
-      {/* Add Lead Button */}
-      <Button
-        variant="ghost"
-        className="mt-4 w-full justify-start text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-      >
+      <Button variant="ghost" className="mt-4 w-full justify-start text-slate-500 hover:text-slate-700 hover:bg-slate-100">
         <Plus className="h-4 w-4 mr-2" />
-        Add lead
+        Ajouter un lead
       </Button>
     </div>
   )
 }
 
+// ── PipelinePage ─────────────────────────────────────────────────────────────
 export function PipelinePage() {
   const { user } = useAuth()
-  const { leads, updateLeadStatus } = useCrmStore()
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [leads, setLeads] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const { toast } = useToast()
+
+  useEffect(() => {
+    const fetchLeads = async () => {
+      try {
+        const res = await leadService.getAll()
+        setLeads(res.data)
+      } catch (err) {
+        console.error('Erreur chargement pipeline:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchLeads()
+  }, [])
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
   if (!user) return null
+  if (loading) return (
+    <div className="flex items-center justify-center h-64">
+      <p className="text-muted-foreground">Chargement du pipeline...</p>
+    </div>
+  )
 
-  // Filter leads based on role
-  const filteredLeads =
-    user.role === 'sales_rep'
-      ? leads.filter((l) => l.assignedTo === user.id)
-      : leads
+  const activeLead = activeId ? leads.find(l => l.id === activeId) : null
+  const getLeadsByStatus = (status: string) => leads.filter(l => l.status === status)
 
-  const activeLead = activeId
-    ? filteredLeads.find((l) => l.id === activeId)
-    : null
-
-  const getLeadsByStatus = (status: LeadStatus) =>
-    filteredLeads.filter((lead) => lead.status === status)
+  const totalPipelineValue = leads
+    .filter(l => !['gagné', 'perdu'].includes(l.status))
+    .reduce((sum, l) => sum + (l.amount ?? 0), 0)
 
   const handleDragStart = (event: DragStartEvent) => {
-    setActiveId(event.active.id as string)
+    setActiveId(event.active.id as number)
   }
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event
-    setActiveId(null)
+ const handleDragEnd = async (event: DragEndEvent) => {
+  const { active, over } = event
+  setActiveId(null)
+  if (!over) return
 
-    if (!over) return
+  const leadId = active.id as number
+  const overId = over.id as string
 
-    const leadId = active.id as string
-    const overId = over.id as string
+  const targetStage = pipelineStages.find(s => s.id === overId)
+  const targetLead = leads.find(l => l.id === Number(overId))
+  const newStatus = targetStage?.id ?? targetLead?.status
 
-    // Check if dropped over a column (stage)
-    const targetStage = pipelineStages.find((s) => s.id === overId)
-    if (targetStage) {
-      const currentLead = filteredLeads.find((l) => l.id === leadId)
-      if (currentLead && currentLead.status !== targetStage.id) {
-        updateLeadStatus(leadId, targetStage.id)
-      }
-      return
-    }
+  if (!newStatus) return
 
-    // Check if dropped over another lead card
-    const targetLead = filteredLeads.find((l) => l.id === overId)
-    if (targetLead) {
-      const currentLead = filteredLeads.find((l) => l.id === leadId)
-      if (currentLead && currentLead.status !== targetLead.status) {
-        updateLeadStatus(leadId, targetLead.status)
-      }
-    }
+  const currentLead = leads.find(l => l.id === leadId)
+  if (!currentLead || currentLead.status === newStatus) return
+
+  // Mise à jour optimiste
+  setLeads(prev =>
+    prev.map(l => l.id === leadId ? { ...l, status: newStatus } : l)
+  )
+
+  try {
+    await leadService.updateStatus(leadId, newStatus)
+    toast({
+      title: "Statut mis à jour",
+      description: `Lead déplacé vers "${newStatus}"`,
+    })
+  } catch (err: any) {
+    // Rollback
+    setLeads(prev =>
+      prev.map(l => l.id === leadId ? { ...l, status: currentLead.status } : l)
+    )
+    toast({
+      title: "Erreur",
+      description: err.response?.data?.message ?? "Impossible de mettre à jour le statut",
+      variant: "destructive",
+    })
   }
-
-  // Calculate total pipeline value (excluding won/lost)
-  const totalPipelineValue = filteredLeads
-    .filter((l) => !['won', 'lost'].includes(l.status))
-    .reduce((sum, l) => sum + l.estimatedValue, 0)
+}
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Sales Pipeline</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Pipeline Commercial</h1>
           <p className="text-slate-500 mt-1">
-            Drag and drop to move leads through stages. Total pipeline:{' '}
+            Glissez les cartes pour faire avancer vos leads. Valeur totale :{' '}
             <span className="font-semibold text-slate-700">
               {formatCurrency(totalPipelineValue)}
             </span>
@@ -341,7 +279,7 @@ export function PipelinePage() {
         </div>
         <Button className="gap-2">
           <Plus className="h-4 w-4" />
-          Add Lead
+          Nouveau Lead
         </Button>
       </div>
 
@@ -354,7 +292,7 @@ export function PipelinePage() {
           onDragEnd={handleDragEnd}
         >
           <div className="flex gap-6 overflow-x-auto pb-4">
-            {pipelineStages.map((stage) => (
+            {pipelineStages.map(stage => (
               <PipelineColumn
                 key={stage.id}
                 stage={stage}

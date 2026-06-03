@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
 import type { User, UserRole } from '@/types'
-import { mockUsers } from '@/services/mockData'
+import { authService } from '@/lib/services'
 
 interface AuthContextType {
   user: User | null
@@ -13,66 +13,39 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-// Role-based permissions
+// Role-based permissions — inchangé
 const rolePermissions: Record<UserRole, string[]> = {
   sales_rep: [
-    'view_own_leads',
-    'edit_own_leads',
-    'create_leads',
-    'view_own_tasks',
-    'edit_own_tasks',
-    'create_tasks',
-    'view_own_contacts',
-    'create_contacts',
-    'use_ai_assistant',
+    'view_own_leads', 'edit_own_leads', 'create_leads',
+    'view_own_tasks', 'edit_own_tasks', 'create_tasks',
+    'view_own_contacts', 'create_contacts', 'use_ai_assistant',
   ],
-  sales_manager: [
-    'view_own_leads',
-    'edit_own_leads',
-    'create_leads',
-    'view_team_leads',
-    'edit_team_leads',
-    'reassign_leads',
-    'view_own_tasks',
-    'edit_own_tasks',
-    'create_tasks',
-    'view_team_tasks',
-    'view_own_contacts',
-    'view_team_contacts',
-    'create_contacts',
-    'view_analytics',
-    'view_team_performance',
-    'use_ai_assistant',
+  manager: [
+    'view_own_leads', 'edit_own_leads', 'create_leads',
+    'view_team_leads', 'edit_team_leads', 'reassign_leads',
+    'view_own_tasks', 'edit_own_tasks', 'create_tasks', 'view_team_tasks',
+    'view_own_contacts', 'view_team_contacts', 'create_contacts',
+    'view_analytics', 'view_team_performance', 'use_ai_assistant',
   ],
   admin: [
-    'view_own_leads',
-    'edit_own_leads',
-    'create_leads',
-    'view_team_leads',
-    'edit_team_leads',
-    'view_all_leads',
-    'edit_all_leads',
-    'delete_leads',
-    'reassign_leads',
-    'view_own_tasks',
-    'edit_own_tasks',
-    'create_tasks',
-    'view_team_tasks',
-    'view_all_tasks',
-    'view_own_contacts',
-    'view_team_contacts',
-    'view_all_contacts',
-    'create_contacts',
-    'delete_contacts',
-    'view_analytics',
-    'view_team_performance',
-    'view_system_analytics',
-    'manage_users',
-    'manage_roles',
-    'manage_settings',
-    'view_activity_logs',
-    'use_ai_assistant',
+    'view_own_leads', 'edit_own_leads', 'create_leads',
+    'view_team_leads', 'edit_team_leads', 'view_all_leads',
+    'edit_all_leads', 'delete_leads', 'reassign_leads',
+    'view_own_tasks', 'edit_own_tasks', 'create_tasks',
+    'view_team_tasks', 'view_all_tasks',
+    'view_own_contacts', 'view_team_contacts', 'view_all_contacts',
+    'create_contacts', 'delete_contacts',
+    'view_analytics', 'view_team_performance', 'view_system_analytics',
+    'manage_users', 'manage_roles', 'manage_settings',
+    'view_activity_logs', 'use_ai_assistant',
   ],
+}
+
+// Mapping rôles backend → rôles frontend
+const roleMapping: Record<string, UserRole> = {
+  admin: 'admin',
+  manager: 'manager',
+  commercial: 'sales_rep',
 }
 
 interface AuthProviderProps {
@@ -80,34 +53,59 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  // Default to sales rep for demo purposes
-  const [user, setUser] = useState<User | null>(mockUsers[0])
+  const [user, setUser] = useState<User | null>(() => {
+    // Restaure la session depuis localStorage au démarrage
+    try {
+      const stored = localStorage.getItem('crm_user')
+      return stored ? JSON.parse(stored) : null
+    } catch {
+      return null
+    }
+  })
 
   const isAuthenticated = user !== null
 
-  const login = useCallback(async (email: string, _password: string): Promise<boolean> => {
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 500))
-    
-    const foundUser = mockUsers.find(u => u.email === email)
-    if (foundUser) {
-      setUser(foundUser)
+  const login = useCallback(async (email: string, password: string): Promise<boolean> => {
+    try {
+      const response = await authService.login(email, password)
+      const data = response.data
+
+      // Mappe le rôle backend vers le rôle frontend
+      const frontendRole = roleMapping[data.role] ?? 'sales_rep'
+
+      const loggedUser: User = {
+        id: data.id ?? 1,
+        name: data.name,
+        email: data.email,
+        role: frontendRole,
+        avatar: data.name?.charAt(0).toUpperCase(),
+      }
+
+      // Persiste token et user
+      localStorage.setItem('crm_token', data.token)
+      localStorage.setItem('crm_user', JSON.stringify(loggedUser))
+
+      setUser(loggedUser)
       return true
+    } catch (error) {
+      console.error('Login failed:', error)
+      return false
     }
-    return false
   }, [])
 
   const logout = useCallback(() => {
+    localStorage.removeItem('crm_token')
+    localStorage.removeItem('crm_user')
     setUser(null)
   }, [])
 
-  // Demo function to switch between roles
+  // Garde le switchRole pour la démo — utile en soutenance
   const switchRole = useCallback((role: UserRole) => {
-    const userWithRole = mockUsers.find(u => u.role === role)
-    if (userWithRole) {
-      setUser(userWithRole)
-    }
-  }, [])
+    if (!user) return
+    const updated = { ...user, role }
+    localStorage.setItem('crm_user', JSON.stringify(updated))
+    setUser(updated)
+  }, [user])
 
   const hasPermission = useCallback((permission: string): boolean => {
     if (!user) return false
@@ -115,16 +113,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [user])
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isAuthenticated,
-        login,
-        logout,
-        switchRole,
-        hasPermission,
-      }}
-    >
+    <AuthContext.Provider value={{
+      user,
+      isAuthenticated,
+      login,
+      logout,
+      switchRole,
+      hasPermission,
+    }}>
       {children}
     </AuthContext.Provider>
   )
