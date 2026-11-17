@@ -7,6 +7,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { contactService, accountService, userService } from "@/lib/services";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
 import {
   Table,
   TableBody,
@@ -42,6 +51,7 @@ import {
   Phone,
   Building2,
   ArrowUpDown,
+  Loader2,
 } from "lucide-react";
 
 // Mapping statuts backend → labels français
@@ -69,7 +79,66 @@ export function LeadsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [newLead, setNewLead] = useState({
+    title: "",
+    amount: "",
+    contactId: "",
+    accountId: "",
+    assignedUserId: "",
+  });
+  const [savingLead, setSavingLead] = useState(false);
 
+  // Ajouter ce useEffect
+  useEffect(() => {
+    if (!addLeadOpen) return;
+    Promise.all([
+      contactService.getAll(),
+      accountService.getAll(),
+      userService.getAll(),
+    ])
+      .then(([c, a, u]) => {
+        setContacts(c.data);
+        setAccounts(a.data);
+        setUsers(u.data);
+        if (user)
+          setNewLead((f) => ({ ...f, assignedUserId: String(user.id) }));
+      })
+      .catch(() => {});
+  }, [addLeadOpen]);
+
+  // Ajouter cette fonction
+  const handleAddLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLead(true);
+    try {
+      const res = await leadService.create({
+        title: newLead.title,
+        amount: newLead.amount ? Number(newLead.amount) : null,
+        contactId: newLead.contactId ? Number(newLead.contactId) : null,
+        accountId: newLead.accountId ? Number(newLead.accountId) : null,
+        assignedUserId: newLead.assignedUserId
+          ? Number(newLead.assignedUserId)
+          : null,
+      });
+      setLeads((prev) => [...prev, res.data]);
+      setNewLead({
+        title: "",
+        amount: "",
+        contactId: "",
+        accountId: "",
+        assignedUserId: "",
+      });
+      setAddLeadOpen(false);
+    } catch {
+      console.error("Erreur création lead");
+    } finally {
+      setSavingLead(false);
+    }
+  };
   useEffect(() => {
     const fetchLeads = async () => {
       try {
@@ -116,8 +185,8 @@ export function LeadsPage() {
             Gérez et suivez vos opportunités commerciales
           </p>
         </div>
-        <Button>
-          <Plus className="h-4 w-4" />
+        <Button onClick={() => setAddLeadOpen(true)}>
+          <Plus className="h-4 w-4 mr-2" />
           Nouveau Lead
         </Button>
       </div>
@@ -323,6 +392,108 @@ export function LeadsPage() {
           )}
         </CardContent>
       </Card>
+      <Dialog open={addLeadOpen} onOpenChange={setAddLeadOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nouveau Lead</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddLead} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Titre *</Label>
+              <Input
+                value={newLead.title}
+                onChange={(e) =>
+                  setNewLead({ ...newLead, title: e.target.value })
+                }
+                placeholder="Ex: Contrat SaaS Q3"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Montant (FCFA)</Label>
+              <Input
+                type="number"
+                value={newLead.amount}
+                onChange={(e) =>
+                  setNewLead({ ...newLead, amount: e.target.value })
+                }
+                placeholder="0"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Contact</Label>
+              <Select
+                value={newLead.contactId}
+                onValueChange={(v) => setNewLead({ ...newLead, contactId: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner un contact" />
+                </SelectTrigger>
+                <SelectContent>
+                  {contacts.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.name} {c.surname}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Compte</Label>
+              <Select
+                value={newLead.accountId}
+                onValueChange={(v) => setNewLead({ ...newLead, accountId: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner un compte" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Assigné à</Label>
+              <Select
+                value={newLead.assignedUserId}
+                onValueChange={(v) =>
+                  setNewLead({ ...newLead, assignedUserId: v })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner un utilisateur" />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.map((u) => (
+                    <SelectItem key={u.id} value={String(u.id)}>
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddLeadOpen(false)}
+              >
+                Annuler
+              </Button>
+              <Button type="submit" disabled={savingLead}>
+                {savingLead && (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                )}
+                Créer
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

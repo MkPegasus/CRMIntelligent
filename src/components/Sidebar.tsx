@@ -1,8 +1,10 @@
-import { NavLink, useLocation } from 'react-router-dom'
-import { cn } from '@/utils'
-import { useAuth } from '@/contexts/AuthContext'
-import { useCrmStore } from '@/store/crmStore'
-import type { UserRole } from '@/types'
+import { NavLink, useLocation } from "react-router-dom";
+import { cn } from "@/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { useState, useEffect } from "react";
+import { taskService } from "@/lib/services";
+import { useCrmStore } from "@/store/crmStore";
+import type { UserRole } from "@/types";
 import {
   LayoutDashboard,
   Users,
@@ -17,99 +19,117 @@ import {
   ChevronLeft,
   ChevronRight,
   Zap,
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface NavItemConfig {
-  label: string
-  path: string
-  icon: React.ComponentType<{ className?: string }>
-  roles: UserRole[]
-  badge?: number
+  label: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+  roles: UserRole[];
+  badge?: number;
 }
 
 const navItems: NavItemConfig[] = [
   {
-    label: 'Dashboard',
-    path: '/',
+    label: "Dashboard",
+    path: "/",
     icon: LayoutDashboard,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Leads',
-    path: '/leads',
+    label: "Leads",
+    path: "/leads",
     icon: Users,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Pipeline',
-    path: '/pipeline',
+    label: "Pipeline",
+    path: "/pipeline",
     icon: Kanban,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Contacts',
-    path: '/contacts',
+    label: "Contacts",
+    path: "/contacts",
     icon: Contact,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Interactions',
-    path: '/interactions',
+    label: "Interactions",
+    path: "/interactions",
     icon: MessageSquare,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Tasks',
-    path: '/tasks',
+    label: "Tasks",
+    path: "/tasks",
     icon: CheckSquare,
-    roles: ['sales_rep', 'manager', 'admin'],
-    badge: 3,
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'Analytics',
-    path: '/analytics',
+    label: "Analytics",
+    path: "/analytics",
     icon: BarChart3,
-    roles: ['manager', 'admin'],
+    roles: ["manager", "admin"],
   },
   {
-    label: 'AI Assistant',
-    path: '/ai-assistant',
+    label: "AI Assistant",
+    path: "/ai-assistant",
     icon: Sparkles,
-    roles: ['sales_rep', 'manager', 'admin'],
+    roles: ["sales_rep", "manager", "admin"],
   },
   {
-    label: 'User Management',
-    path: '/users',
+    label: "User Management",
+    path: "/users",
     icon: UserCog,
-    roles: ['admin'],
+    roles: ["admin"],
   },
   {
-    label: 'Settings',
-    path: '/settings',
+    label: "Settings",
+    path: "/settings",
     icon: Settings,
-    roles: ['admin'],
+    roles: ["admin"],
   },
-]
+];
 
 export function Sidebar() {
-  const { user } = useAuth()
-  const { sidebarCollapsed, toggleSidebar } = useCrmStore()
-  const location = useLocation()
+  const { user } = useAuth();
+  const { sidebarCollapsed, toggleSidebar } = useCrmStore();
+  const location = useLocation();
 
-  if (!user) return null
+  if (!user) return null;
 
   const filteredNavItems = navItems.filter((item) =>
-    item.roles.includes(user.role)
-  )
+    item.roles.includes(user.role),
+  );
+  const [pendingTasksCount, setPendingTasksCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+    taskService
+      .getAll()
+      .then((res) => {
+        const count = res.data.filter(
+          (t: any) => t.statut !== "completed" && t.statut !== "fait",
+        ).length;
+        setPendingTasksCount(count);
+      })
+      .catch(() => {});
+  }, [user]);
 
   return (
     <TooltipProvider delayDuration={0}>
       <aside
         className={cn(
-          'fixed left-0 top-0 z-40 flex h-screen flex-col bg-sidebar text-sidebar-foreground transition-all duration-300',
-          sidebarCollapsed ? 'w-16' : 'w-64'
+          "fixed left-0 top-0 z-40 flex h-screen flex-col bg-sidebar text-sidebar-foreground transition-all duration-300",
+          sidebarCollapsed ? "w-16" : "w-64",
         )}
       >
         {/* Logo */}
@@ -132,21 +152,26 @@ export function Sidebar() {
         {/* Navigation */}
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {filteredNavItems.map((item) => {
-            const Icon = item.icon
-            const isActive = location.pathname === item.path
+            const Icon = item.icon;
+            const isActive = location.pathname === item.path;
 
             const navLink = (
               <NavLink
                 key={item.path}
                 to={item.path}
                 className={cn(
-                  'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                  "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   isActive
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
                 )}
               >
-                <Icon className={cn('h-5 w-5 shrink-0', isActive && 'text-sidebar-primary')} />
+                <Icon
+                  className={cn(
+                    "h-5 w-5 shrink-0",
+                    isActive && "text-sidebar-primary",
+                  )}
+                />
                 {!sidebarCollapsed && (
                   <>
                     <span className="flex-1">{item.label}</span>
@@ -158,25 +183,28 @@ export function Sidebar() {
                   </>
                 )}
               </NavLink>
-            )
+            );
 
             if (sidebarCollapsed) {
               return (
                 <Tooltip key={item.path}>
                   <TooltipTrigger asChild>{navLink}</TooltipTrigger>
-                  <TooltipContent side="right" className="flex items-center gap-2">
+                  <TooltipContent
+                    side="right"
+                    className="flex items-center gap-2"
+                  >
                     {item.label}
-                    {item.badge && (
-                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">
-                        {item.badge}
+                    {item.path === "/tasks" && pendingTasksCount > 0 && (
+                      <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-primary px-1.5 text-xs font-medium text-sidebar-primary-foreground">
+                        {pendingTasksCount}
                       </span>
                     )}
                   </TooltipContent>
                 </Tooltip>
-              )
+              );
             }
 
-            return navLink
+            return navLink;
           })}
         </nav>
 
@@ -187,8 +215,8 @@ export function Sidebar() {
             size="sm"
             onClick={toggleSidebar}
             className={cn(
-              'w-full justify-center text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
-              !sidebarCollapsed && 'justify-start'
+              "w-full justify-center text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
+              !sidebarCollapsed && "justify-start",
             )}
           >
             {sidebarCollapsed ? (
@@ -203,5 +231,5 @@ export function Sidebar() {
         </div>
       </aside>
     </TooltipProvider>
-  )
+  );
 }

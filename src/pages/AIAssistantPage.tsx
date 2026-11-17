@@ -1,136 +1,160 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCrmStore } from '@/store/crmStore'
-import { cn, formatCurrency, getInitials } from '@/utils'
-import { getUserById } from '@/services/mockData'
-import type { Lead } from '@/types'
+import { cn, formatCurrency } from '@/utils'
+import { leadService, aiService } from '@/lib/services'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import {
-  Sparkles,
-  Mail,
-  FileText,
-  TrendingUp,
-  Users,
-  Lightbulb,
-  Send,
-  Copy,
-  RefreshCw,
-  ThumbsUp,
-  ThumbsDown,
-  Building2,
-  Clock,
-  Target,
+  Sparkles, Mail, FileText, TrendingUp, Lightbulb,
+  Send, Copy, RefreshCw, Building2,
+  Clock, Target, Loader2, Check,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-const priorityColors = {
-  low: 'bg-slate-100 text-slate-600',
-  medium: 'bg-blue-100 text-blue-600',
-  high: 'bg-amber-100 text-amber-600',
-  urgent: 'bg-red-100 text-red-600',
+const statusColors: Record<string, string> = {
+  nouveau: 'bg-slate-100 text-slate-700',
+  contacté: 'bg-blue-100 text-blue-700',
+  intéressé: 'bg-purple-100 text-purple-700',
+  proposition: 'bg-amber-100 text-amber-700',
+  gagné: 'bg-green-100 text-green-700',
+  perdu: 'bg-red-100 text-red-700',
+}
+
+const statusLabels: Record<string, string> = {
+  nouveau: 'Nouveau',
+  contacté: 'Contacté',
+  intéressé: 'Intéressé',
+  proposition: 'Proposition',
+  gagné: 'Gagné',
+  perdu: 'Perdu',
 }
 
 export function AIAssistantPage() {
   const { user } = useAuth()
-  const { leads } = useCrmStore()
-  const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
+  const [leads, setLeads] = useState<any[]>([])
+  const [loadingLeads, setLoadingLeads] = useState(true)
+
+  // ✅ Contrôle de l'onglet actif via state
+  const [activeTab, setActiveTab] = useState('email')
+
+  // Email generator
+  const [selectedLeadId, setSelectedLeadId] = useState('')
   const [generatedEmail, setGeneratedEmail] = useState('')
-  const [isGenerating, setIsGenerating] = useState(false)
+  const [isGeneratingEmail, setIsGeneratingEmail] = useState(false)
+  const [copiedEmail, setCopiedEmail] = useState(false)
+
+  // Summary
+  const [summaryLeadId, setSummaryLeadId] = useState('')
+  const [generatedSummary, setGeneratedSummary] = useState('')
+  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false)
+
+  // Priority
+  const [priorityLeadId, setPriorityLeadId] = useState('')
+  const [priorityResult, setPriorityResult] = useState('')
+  const [isLoadingPriority, setIsLoadingPriority] = useState(false)
+
+  useEffect(() => {
+    leadService.getAll()
+      .then(res => setLeads(res.data))
+      .catch(() => {})
+      .finally(() => setLoadingLeads(false))
+  }, [])
 
   if (!user) return null
 
-  const userLeads = user.role === 'sales_rep'
-    ? leads.filter(l => l.assignedTo === user.id)
-    : leads
-
-  // AI Recommendations - simulated
-  const priorityLeads = userLeads
-    .filter(l => !['won', 'lost'].includes(l.status))
-    .sort((a, b) => {
-      const priorityOrder = { urgent: 0, high: 1, medium: 2, low: 3 }
-      return priorityOrder[a.priority] - priorityOrder[b.priority]
-    })
-    .slice(0, 5)
+  const activeLeads = leads.filter(l => !['gagné', 'perdu'].includes(l.status))
 
   const handleGenerateEmail = async () => {
-    if (!selectedLead) return
-    setIsGenerating(true)
-    
-    // Simulate AI generation
-    await new Promise(resolve => setTimeout(resolve, 1500))
-    
-    const email = `Subject: Following up on our conversation - ${selectedLead.company}
-
-Dear ${selectedLead.name},
-
-I hope this email finds you well. I wanted to follow up on our recent conversation about how our solutions can help ${selectedLead.company} achieve its goals.
-
-Based on our discussion, I understand that you're looking to:
-- Streamline your current workflows
-- Improve team collaboration
-- Increase operational efficiency
-
-I believe our enterprise solution would be a perfect fit for your needs. I'd love to schedule a brief 30-minute call this week to discuss the next steps and answer any questions you might have.
-
-Would Tuesday at 2 PM or Thursday at 10 AM work for you?
-
-Looking forward to hearing from you.
-
-Best regards,
-${user.name}`
-
-    setGeneratedEmail(email)
-    setIsGenerating(false)
+    if (!selectedLeadId) return
+    setIsGeneratingEmail(true)
+    setGeneratedEmail('')
+    try {
+      const res = await aiService.generateEmail(Number(selectedLeadId))
+      setGeneratedEmail(res.data.content)
+    } catch {
+      setGeneratedEmail('Erreur lors de la génération. Veuillez réessayer.')
+    } finally {
+      setIsGeneratingEmail(false)
+    }
   }
 
-  const generateSummary = (lead: Lead) => {
-    return `${lead.name} from ${lead.company} is a ${lead.priority} priority ${lead.status.replace('_', ' ')} lead with an estimated value of ${formatCurrency(lead.estimatedValue)}. The lead source was ${lead.source}. ${lead.lastInteraction ? 'Last interaction was recent.' : 'No recent interactions recorded.'} Based on engagement patterns and similar deals, there is a ${lead.priority === 'high' || lead.priority === 'urgent' ? 'high' : 'moderate'} likelihood of conversion.`
+  const handleCopyEmail = () => {
+    navigator.clipboard.writeText(generatedEmail)
+    setCopiedEmail(true)
+    setTimeout(() => setCopiedEmail(false), 2000)
   }
+
+  const handleSummarize = async () => {
+    if (!summaryLeadId) return
+    setIsGeneratingSummary(true)
+    setGeneratedSummary('')
+    try {
+      const res = await aiService.summarize(Number(summaryLeadId))
+      setGeneratedSummary(res.data.content)
+    } catch {
+      setGeneratedSummary('Erreur lors de la génération. Veuillez réessayer.')
+    } finally {
+      setIsGeneratingSummary(false)
+    }
+  }
+
+  const handleGetPriority = async () => {
+    if (!priorityLeadId) return
+    setIsLoadingPriority(true)
+    setPriorityResult('')
+    try {
+      const res = await aiService.getPriority(Number(priorityLeadId))
+      setPriorityResult(res.data.content)
+    } catch {
+      setPriorityResult("Erreur lors de l'analyse. Veuillez réessayer.")
+    } finally {
+      setIsLoadingPriority(false)
+    }
+  }
+
+  const selectedLead = leads.find(l => String(l.id) === selectedLeadId)
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Sparkles className="h-6 w-6 text-accent" />
-            <h1 className="text-2xl font-bold text-foreground">AI Assistant</h1>
+            <h1 className="text-2xl font-bold text-foreground">Assistant IA</h1>
           </div>
           <p className="text-muted-foreground">
-            AI-powered tools to help you close more deals
+            Outils IA pour vous aider à conclure plus de deals
           </p>
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left Column - AI Tools */}
+        {/* Colonne gauche */}
         <div className="lg:col-span-2 space-y-6">
-          <Tabs defaultValue="email" className="space-y-4">
+
+          {/* ✅ value et onValueChange pilotés par activeTab */}
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
             <TabsList>
               <TabsTrigger value="email">
                 <Mail className="h-4 w-4 mr-2" />
-                Email Generator
+                Email
               </TabsTrigger>
               <TabsTrigger value="summary">
                 <FileText className="h-4 w-4 mr-2" />
-                Lead Summary
+                Résumé
+              </TabsTrigger>
+              <TabsTrigger value="priority">
+                <TrendingUp className="h-4 w-4 mr-2" />
+                Priorité
               </TabsTrigger>
               <TabsTrigger value="insights">
-                <TrendingUp className="h-4 w-4 mr-2" />
+                <Lightbulb className="h-4 w-4 mr-2" />
                 Insights
               </TabsTrigger>
             </TabsList>
@@ -139,64 +163,51 @@ ${user.name}`
             <TabsContent value="email" className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>Generate Follow-up Email</CardTitle>
+                  <CardTitle>Générer un email de relance</CardTitle>
                   <CardDescription>
-                    Select a lead to generate a personalized follow-up email
+                    Sélectionnez un lead pour générer un email personnalisé
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="flex gap-4">
                     <Select
-                      value={selectedLead?.id || ''}
+                      value={selectedLeadId}
                       onValueChange={(id) => {
-                        const lead = userLeads.find(l => l.id === id)
-                        setSelectedLead(lead || null)
+                        setSelectedLeadId(id)
                         setGeneratedEmail('')
                       }}
                     >
                       <SelectTrigger className="flex-1">
-                        <SelectValue placeholder="Select a lead" />
+                        <SelectValue placeholder="Sélectionner un lead" />
                       </SelectTrigger>
                       <SelectContent>
-                        {userLeads.map((lead) => (
-                          <SelectItem key={lead.id} value={lead.id}>
-                            {lead.name} - {lead.company}
+                        {leads.map(l => (
+                          <SelectItem key={l.id} value={String(l.id)}>
+                            {l.title} {l.accountName ? `— ${l.accountName}` : ''}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
-                      onClick={handleGenerateEmail}
-                      disabled={!selectedLead || isGenerating}
-                    >
-                      {isGenerating ? (
-                        <>
-                          <RefreshCw className="h-4 w-4 animate-spin" />
-                          Generating...
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-4 w-4" />
-                          Generate Email
-                        </>
-                      )}
+                    <Button onClick={handleGenerateEmail} disabled={!selectedLeadId || isGeneratingEmail}>
+                      {isGeneratingEmail
+                        ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Génération...</>
+                        : <><Sparkles className="h-4 w-4 mr-2" />Générer</>}
                     </Button>
                   </div>
 
                   {selectedLead && (
                     <div className="p-3 rounded-lg bg-muted/50 flex items-center gap-3">
-                      <Avatar className="h-10 w-10">
-                        <AvatarImage src={`https://api.dicebear.com/7.x/initials/svg?seed=${selectedLead.name}`} />
-                        <AvatarFallback>{getInitials(selectedLead.name)}</AvatarFallback>
-                      </Avatar>
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-medium text-primary">
+                        {selectedLead.title?.charAt(0) ?? '?'}
+                      </div>
                       <div className="flex-1">
-                        <p className="font-medium">{selectedLead.name}</p>
+                        <p className="font-medium">{selectedLead.title}</p>
                         <p className="text-sm text-muted-foreground">
-                          {selectedLead.company} · {selectedLead.position}
+                          {selectedLead.accountName ?? '—'} · {selectedLead.contactName ?? '—'}
                         </p>
                       </div>
-                      <Badge className={priorityColors[selectedLead.priority]}>
-                        {selectedLead.priority}
+                      <Badge className={statusColors[selectedLead.status] ?? ''}>
+                        {statusLabels[selectedLead.status] ?? selectedLead.status}
                       </Badge>
                     </div>
                   )}
@@ -204,22 +215,10 @@ ${user.name}`
                   {generatedEmail && (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <p className="text-sm font-medium">Generated Email</p>
-                        <div className="flex items-center gap-2">
-                          <Button variant="ghost" size="sm">
-                            <ThumbsUp className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm">
-                            <ThumbsDown className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigator.clipboard.writeText(generatedEmail)}
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        </div>
+                        <p className="text-sm font-medium">Email généré</p>
+                        <Button variant="ghost" size="sm" onClick={handleCopyEmail}>
+                          {copiedEmail ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+                        </Button>
                       </div>
                       <Textarea
                         value={generatedEmail}
@@ -227,13 +226,16 @@ ${user.name}`
                         className="min-h-[300px] font-mono text-sm"
                       />
                       <div className="flex justify-end gap-2">
-                        <Button variant="outline" onClick={handleGenerateEmail}>
-                          <RefreshCw className="h-4 w-4" />
-                          Regenerate
+                        <Button variant="outline" onClick={handleGenerateEmail} disabled={isGeneratingEmail}>
+                          <RefreshCw className="h-4 w-4 mr-2" />
+                          Regénérer
                         </Button>
-                        <Button>
-                          <Send className="h-4 w-4" />
-                          Send Email
+                        <Button onClick={() => {
+                          const mailto = `mailto:?body=${encodeURIComponent(generatedEmail)}`
+                          window.open(mailto)
+                        }}>
+                          <Send className="h-4 w-4 mr-2" />
+                          Ouvrir dans Mail
                         </Button>
                       </div>
                     </div>
@@ -242,55 +244,88 @@ ${user.name}`
               </Card>
             </TabsContent>
 
-            {/* Lead Summary */}
+            {/* Résumé */}
             <TabsContent value="summary" className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>AI Lead Summaries</CardTitle>
+                  <CardTitle>Résumé intelligent d'un lead</CardTitle>
                   <CardDescription>
-                    Quick AI-generated summaries of your leads
+                    Obtenez une analyse IA complète d'un lead
                   </CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <ScrollArea className="h-[500px] pr-4">
-                    <div className="space-y-4">
-                      {priorityLeads.map((lead) => (
-                        <Card key={lead.id} className="border-l-4 border-l-accent">
-                          <CardContent className="pt-4">
-                            <div className="flex items-start justify-between mb-3">
-                              <Link 
-                                to={`/leads/${lead.id}`}
-                                className="flex items-center gap-3 hover:underline"
-                              >
-                                <Avatar className="h-10 w-10">
-                                  <AvatarImage src={`https://api.dicebear.com/7.x/initials/svg?seed=${lead.name}`} />
-                                  <AvatarFallback>{getInitials(lead.name)}</AvatarFallback>
-                                </Avatar>
-                                <div>
-                                  <p className="font-medium">{lead.name}</p>
-                                  <p className="text-sm text-muted-foreground">
-                                    {lead.company}
-                                  </p>
-                                </div>
-                              </Link>
-                              <Badge className={priorityColors[lead.priority]}>
-                                {lead.priority}
-                              </Badge>
-                            </div>
-                            <div className="p-3 rounded-lg bg-muted/50">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Sparkles className="h-4 w-4 text-accent" />
-                                <span className="text-xs font-medium text-accent">AI Summary</span>
-                              </div>
-                              <p className="text-sm text-muted-foreground">
-                                {generateSummary(lead)}
-                              </p>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      ))}
+                <CardContent className="space-y-4">
+                  <div className="flex gap-4">
+                    <Select value={summaryLeadId} onValueChange={(id) => { setSummaryLeadId(id); setGeneratedSummary('') }}>
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Sélectionner un lead" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {leads.map(l => (
+                          <SelectItem key={l.id} value={String(l.id)}>
+                            {l.title} {l.accountName ? `— ${l.accountName}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button onClick={handleSummarize} disabled={!summaryLeadId || isGeneratingSummary}>
+                      {isGeneratingSummary
+                        ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Analyse...</>
+                        : <><Sparkles className="h-4 w-4 mr-2" />Analyser</>}
+                    </Button>
+                  </div>
+
+                  {generatedSummary && (
+                    <div className="rounded-lg bg-muted/50 p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Sparkles className="h-4 w-4 text-accent" />
+                        <span className="text-xs font-medium text-accent">Résumé IA</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">{generatedSummary}</p>
                     </div>
-                  </ScrollArea>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* Priorité */}
+            <TabsContent value="priority" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Analyse de priorité</CardTitle>
+                  <CardDescription>
+                    L'IA évalue la priorité et le potentiel d'un lead
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex gap-4">
+                    <Select value={priorityLeadId} onValueChange={(id) => { setPriorityLeadId(id); setPriorityResult('') }}>
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Sélectionner un lead" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {leads.map(l => (
+                          <SelectItem key={l.id} value={String(l.id)}>
+                            {l.title} {l.accountName ? `— ${l.accountName}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button onClick={handleGetPriority} disabled={!priorityLeadId || isLoadingPriority}>
+                      {isLoadingPriority
+                        ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Analyse...</>
+                        : <><TrendingUp className="h-4 w-4 mr-2" />Analyser</>}
+                    </Button>
+                  </div>
+
+                  {priorityResult && (
+                    <div className="rounded-lg bg-muted/50 p-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Target className="h-4 w-4 text-accent" />
+                        <span className="text-xs font-medium text-accent">Analyse de priorité</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">{priorityResult}</p>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -302,24 +337,23 @@ ${user.name}`
                   <CardHeader>
                     <div className="flex items-center gap-2">
                       <Target className="h-5 w-5 text-green-600" />
-                      <CardTitle className="text-base">Win Probability</CardTitle>
+                      <CardTitle className="text-base">Pipeline actif</CardTitle>
                     </div>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground mb-4">
-                      Top leads most likely to close based on AI analysis
+                      Répartition de vos leads actifs par statut
                     </p>
                     <div className="space-y-3">
-                      {priorityLeads.slice(0, 3).map((lead, i) => (
-                        <div key={lead.id} className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium">{lead.company}</span>
+                      {['nouveau', 'contacté', 'intéressé', 'proposition'].map(status => {
+                        const count = leads.filter(l => l.status === status).length
+                        return (
+                          <div key={status} className="flex items-center justify-between">
+                            <span className="text-sm font-medium">{statusLabels[status]}</span>
+                            <Badge className={statusColors[status]}>{count} lead{count > 1 ? 's' : ''}</Badge>
                           </div>
-                          <Badge variant="outline" className="text-green-600">
-                            {90 - i * 15}% likely
-                          </Badge>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   </CardContent>
                 </Card>
@@ -328,25 +362,25 @@ ${user.name}`
                   <CardHeader>
                     <div className="flex items-center gap-2">
                       <Clock className="h-5 w-5 text-amber-600" />
-                      <CardTitle className="text-base">Follow-up Needed</CardTitle>
+                      <CardTitle className="text-base">Valeur du pipeline</CardTitle>
                     </div>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground mb-4">
-                      Leads that need attention based on inactivity
+                      Valeur totale par statut
                     </p>
                     <div className="space-y-3">
-                      {userLeads
-                        .filter(l => !l.lastInteraction)
-                        .slice(0, 3)
-                        .map((lead) => (
-                          <div key={lead.id} className="flex items-center justify-between">
-                            <span className="text-sm font-medium">{lead.company}</span>
-                            <Badge variant="outline" className="text-amber-600">
-                              No activity
-                            </Badge>
+                      {['nouveau', 'contacté', 'intéressé', 'proposition'].map(status => {
+                        const value = leads
+                          .filter(l => l.status === status)
+                          .reduce((sum, l) => sum + (l.amount ?? 0), 0)
+                        return (
+                          <div key={status} className="flex items-center justify-between">
+                            <span className="text-sm font-medium">{statusLabels[status]}</span>
+                            <span className="text-sm text-muted-foreground">{formatCurrency(value)}</span>
                           </div>
-                        ))}
+                        )
+                      })}
                     </div>
                   </CardContent>
                 </Card>
@@ -355,27 +389,27 @@ ${user.name}`
                   <CardHeader>
                     <div className="flex items-center gap-2">
                       <Lightbulb className="h-5 w-5 text-accent" />
-                      <CardTitle className="text-base">Smart Recommendations</CardTitle>
+                      <CardTitle className="text-base">Recommandations</CardTitle>
                     </div>
                   </CardHeader>
                   <CardContent>
                     <div className="grid gap-4 md:grid-cols-3">
                       <div className="p-4 rounded-lg border bg-card">
-                        <p className="font-medium mb-2">Best Time to Call</p>
+                        <p className="font-medium mb-2">Meilleur moment pour appeler</p>
                         <p className="text-sm text-muted-foreground">
-                          Tuesday and Thursday between 2-4 PM have the highest connection rates.
+                          Mardi et jeudi entre 14h et 16h ont les meilleurs taux de connexion.
                         </p>
                       </div>
                       <div className="p-4 rounded-lg border bg-card">
-                        <p className="font-medium mb-2">Email Subject Lines</p>
+                        <p className="font-medium mb-2">Objets d'emails</p>
                         <p className="text-sm text-muted-foreground">
-                          Questions in subject lines have 30% higher open rates for your leads.
+                          Les questions en objet ont 30% de taux d'ouverture en plus.
                         </p>
                       </div>
                       <div className="p-4 rounded-lg border bg-card">
-                        <p className="font-medium mb-2">Deal Velocity</p>
+                        <p className="font-medium mb-2">Vitesse de conclusion</p>
                         <p className="text-sm text-muted-foreground">
-                          Leads that receive a demo within 48h close 40% faster.
+                          Les leads qui reçoivent une démo sous 48h closent 40% plus vite.
                         </p>
                       </div>
                     </div>
@@ -386,23 +420,26 @@ ${user.name}`
           </Tabs>
         </div>
 
-        {/* Right Column - Priority Leads */}
+        {/* Colonne droite */}
         <div className="space-y-6">
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent" />
-                <CardTitle className="text-base">AI Priority Queue</CardTitle>
+                <CardTitle className="text-base">File de priorité IA</CardTitle>
               </div>
               <CardDescription>
-                Leads ranked by AI for maximum impact
+                Leads actifs classés par valeur
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {priorityLeads.map((lead, index) => {
-                  const assignedUser = getUserById(lead.assignedTo)
-                  return (
+              {loadingLeads ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {activeLeads.slice(0, 5).map((lead, index) => (
                     <Link
                       key={lead.id}
                       to={`/leads/${lead.id}`}
@@ -412,42 +449,53 @@ ${user.name}`
                         {index + 1}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{lead.name}</p>
+                        <p className="text-sm font-medium truncate">{lead.title}</p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {lead.company}
+                          {lead.accountName ?? '—'}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-medium">
-                          {formatCurrency(lead.estimatedValue)}
-                        </p>
-                        <Badge className={cn('text-xs', priorityColors[lead.priority])}>
-                          {lead.priority}
+                        <p className="text-sm font-medium">{formatCurrency(lead.amount ?? 0)}</p>
+                        <Badge className={cn('text-xs', statusColors[lead.status] ?? '')}>
+                          {statusLabels[lead.status] ?? lead.status}
                         </Badge>
                       </div>
                     </Link>
-                  )
-                })}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
 
+          {/* ✅ Actions rapides : setActiveTab au lieu de dispatchEvent */}
           <Card className="border-accent/50">
             <CardHeader>
-              <CardTitle className="text-base">Quick Actions</CardTitle>
+              <CardTitle className="text-base">Actions rapides</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button variant="outline" className="w-full justify-start">
-                <Mail className="h-4 w-4" />
-                Generate Bulk Follow-ups
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => setActiveTab('email')}
+              >
+                <Mail className="h-4 w-4 mr-2" />
+                Générer un email de relance
               </Button>
-              <Button variant="outline" className="w-full justify-start">
-                <FileText className="h-4 w-4" />
-                Generate Weekly Report
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => setActiveTab('summary')}
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Résumer un lead
               </Button>
-              <Button variant="outline" className="w-full justify-start">
-                <Users className="h-4 w-4" />
-                Analyze Team Performance
+              <Button
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() => setActiveTab('priority')}
+              >
+                <TrendingUp className="h-4 w-4 mr-2" />
+                Analyser la priorité
               </Button>
             </CardContent>
           </Card>

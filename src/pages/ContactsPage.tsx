@@ -1,36 +1,27 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatDate, getInitials } from '@/utils'
-import { contactService } from '@/lib/services'
+import { contactService, accountService } from '@/lib/services'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  Search,
-  Plus,
-  MoreHorizontal,
-  Mail,
-  Phone,
-  Building2,
-  User,
-  Loader2,
+  Search, Plus, MoreHorizontal, Mail, Phone, Building2, User, Loader2,
 } from 'lucide-react'
 import { useToast } from '@/../hooks/use-toast'
 
@@ -51,8 +42,15 @@ export function ContactsPage() {
   const { user } = useAuth()
   const { toast } = useToast()
   const [contacts, setContacts] = useState<Contact[]>([])
+  const [accounts, setAccounts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+  const [addContactOpen, setAddContactOpen] = useState(false)
+  const [savingContact, setSavingContact] = useState(false)
+  const [newContact, setNewContact] = useState({
+    name: '', surname: '', email: '', telephone: '',
+    location: '', poste: '', accountId: '',
+  })
 
   useEffect(() => {
     contactService.getAll()
@@ -60,6 +58,13 @@ export function ContactsPage() {
       .catch(() => toast({ title: 'Erreur', description: 'Impossible de charger les contacts.', variant: 'destructive' }))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    if (!addContactOpen) return
+    accountService.getAll()
+      .then(res => setAccounts(res.data))
+      .catch(() => {})
+  }, [addContactOpen])
 
   if (!user) return null
 
@@ -81,39 +86,59 @@ export function ContactsPage() {
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
   }).length
 
+  const handleAddContact = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingContact(true)
+    try {
+      const res = await contactService.create({
+        name: newContact.name,
+        surname: newContact.surname || null,
+        email: newContact.email || null,
+        telephone: newContact.telephone || null,
+        location: newContact.location || null,
+        poste: newContact.poste || null,
+        accountId: newContact.accountId ? Number(newContact.accountId) : null,
+      })
+      setContacts(prev => [...prev, res.data])
+      setNewContact({ name: '', surname: '', email: '', telephone: '', location: '', poste: '', accountId: '' })
+      setAddContactOpen(false)
+      toast({ title: 'Contact créé' })
+    } catch {
+      toast({ title: 'Erreur lors de la création', variant: 'destructive' })
+    } finally {
+      setSavingContact(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Contacts</h1>
-          <p className="text-muted-foreground">Manage your contact database</p>
+          <p className="text-muted-foreground">Gérez votre base de contacts</p>
         </div>
-        <Button>
+        <Button onClick={() => setAddContactOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
-          Add Contact
+          Ajouter un contact
         </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Contacts</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total contacts</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{contacts.length}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold">{contacts.length}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">With Account</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Avec compte</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{contacts.filter(c => c.accountId).length}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold">{contacts.filter(c => c.accountId).length}</div></CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Companies</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Entreprises</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
@@ -123,11 +148,9 @@ export function ContactsPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Added This Month</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Ajoutés ce mois</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{addedThisMonth}</div>
-          </CardContent>
+          <CardContent><div className="text-2xl font-bold">{addedThisMonth}</div></CardContent>
         </Card>
       </div>
 
@@ -136,7 +159,7 @@ export function ContactsPage() {
           <div className="relative w-full max-w-md">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search contacts..."
+              placeholder="Rechercher un contact..."
               className="pl-10"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -156,11 +179,11 @@ export function ContactsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[250px]">Contact</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Position</TableHead>
+                  <TableHead>Entreprise</TableHead>
+                  <TableHead>Poste</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Location</TableHead>
+                  <TableHead>Téléphone</TableHead>
+                  <TableHead>Localisation</TableHead>
                   <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -168,7 +191,7 @@ export function ContactsPage() {
                 {filteredContacts.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      No contacts found.
+                      Aucun contact trouvé.
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -182,7 +205,7 @@ export function ContactsPage() {
                           </Avatar>
                           <div>
                             <p className="font-medium">{contact.name} {contact.surname}</p>
-                            <p className="text-xs text-muted-foreground">Added {formatDate(contact.createdAt)}</p>
+                            <p className="text-xs text-muted-foreground">Ajouté le {formatDate(contact.createdAt)}</p>
                           </div>
                         </div>
                       </TableCell>
@@ -220,15 +243,15 @@ export function ContactsPage() {
                             <DropdownMenuSeparator />
                             <DropdownMenuItem>
                               <User className="mr-2 h-4 w-4" />
-                              View Details
+                              Voir le détail
                             </DropdownMenuItem>
                             <DropdownMenuItem>
                               <Mail className="mr-2 h-4 w-4" />
-                              Send Email
+                              Envoyer un email
                             </DropdownMenuItem>
                             <DropdownMenuItem>
                               <Phone className="mr-2 h-4 w-4" />
-                              Call
+                              Appeler
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -241,6 +264,88 @@ export function ContactsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={addContactOpen} onOpenChange={setAddContactOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nouveau contact</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddContact} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Prénom *</Label>
+                <Input
+                  value={newContact.name}
+                  onChange={e => setNewContact({ ...newContact, name: e.target.value })}
+                  placeholder="Jean"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Nom</Label>
+                <Input
+                  value={newContact.surname}
+                  onChange={e => setNewContact({ ...newContact, surname: e.target.value })}
+                  placeholder="Dupont"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Email</Label>
+              <Input
+                type="email"
+                value={newContact.email}
+                onChange={e => setNewContact({ ...newContact, email: e.target.value })}
+                placeholder="jean.dupont@entreprise.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Téléphone</Label>
+              <Input
+                value={newContact.telephone}
+                onChange={e => setNewContact({ ...newContact, telephone: e.target.value })}
+                placeholder="+237 6 00 00 00 00"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Poste</Label>
+              <Input
+                value={newContact.poste}
+                onChange={e => setNewContact({ ...newContact, poste: e.target.value })}
+                placeholder="Directeur Commercial"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Localisation</Label>
+              <Input
+                value={newContact.location}
+                onChange={e => setNewContact({ ...newContact, location: e.target.value })}
+                placeholder="Douala, Cameroun"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Compte associé</Label>
+              <Select value={newContact.accountId} onValueChange={v => setNewContact({ ...newContact, accountId: v })}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner un compte" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map(a => (
+                    <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setAddContactOpen(false)}>Annuler</Button>
+              <Button type="submit" disabled={savingContact}>
+                {savingContact && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Créer
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

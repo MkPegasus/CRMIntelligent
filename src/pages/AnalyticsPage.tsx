@@ -1,13 +1,12 @@
+import { useState, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useCrmStore } from '@/store/crmStore'
 import { cn, formatCurrency, getInitials } from '@/utils'
-import { mockTeamMembers } from '@/services/mockData'
+import { leadService, dashboardService } from '@/lib/services'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
@@ -21,8 +20,8 @@ import {
   DollarSign,
   Users,
   Target,
-  Calendar,
   Download,
+  Loader2,
 } from 'lucide-react'
 import {
   AreaChart,
@@ -42,169 +41,186 @@ import {
   Line,
 } from 'recharts'
 
-// Sample data
+// Données statiques conservées (pas d'endpoint analytics détaillé côté backend)
 const revenueData = [
   { month: 'Jan', revenue: 45000, target: 50000 },
-  { month: 'Feb', revenue: 52000, target: 50000 },
+  { month: 'Fév', revenue: 52000, target: 50000 },
   { month: 'Mar', revenue: 48000, target: 55000 },
-  { month: 'Apr', revenue: 61000, target: 55000 },
-  { month: 'May', revenue: 55000, target: 60000 },
+  { month: 'Avr', revenue: 61000, target: 55000 },
+  { month: 'Mai', revenue: 55000, target: 60000 },
   { month: 'Jun', revenue: 67000, target: 60000 },
 ]
 
 const conversionData = [
   { month: 'Jan', rate: 18 },
-  { month: 'Feb', rate: 22 },
+  { month: 'Fév', rate: 22 },
   { month: 'Mar', rate: 19 },
-  { month: 'Apr', rate: 25 },
-  { month: 'May', rate: 23 },
+  { month: 'Avr', rate: 25 },
+  { month: 'Mai', rate: 23 },
   { month: 'Jun', rate: 28 },
 ]
 
 const leadSourceData = [
-  { name: 'Website', value: 35, color: '#6366f1' },
-  { name: 'Referral', value: 25, color: '#8b5cf6' },
-  { name: 'LinkedIn', value: 20, color: '#a855f7' },
-  { name: 'Trade Show', value: 12, color: '#d946ef' },
-  { name: 'Cold Email', value: 8, color: '#ec4899' },
+  { name: 'Site web',    value: 35, color: '#6366f1' },
+  { name: 'Référence',   value: 25, color: '#8b5cf6' },
+  { name: 'LinkedIn',    value: 20, color: '#a855f7' },
+  { name: 'Salon',       value: 12, color: '#d946ef' },
+  { name: 'Cold Email',  value:  8, color: '#ec4899' },
 ]
 
 const activityData = [
-  { day: 'Mon', calls: 12, emails: 25, meetings: 3 },
-  { day: 'Tue', calls: 15, emails: 30, meetings: 5 },
-  { day: 'Wed', calls: 10, emails: 22, meetings: 2 },
-  { day: 'Thu', calls: 18, emails: 35, meetings: 4 },
-  { day: 'Fri', calls: 14, emails: 28, meetings: 6 },
+  { day: 'Lun', calls: 12, emails: 25, meetings: 3 },
+  { day: 'Mar', calls: 15, emails: 30, meetings: 5 },
+  { day: 'Mer', calls: 10, emails: 22, meetings: 2 },
+  { day: 'Jeu', calls: 18, emails: 35, meetings: 4 },
+  { day: 'Ven', calls: 14, emails: 28, meetings: 6 },
 ]
 
-const pipelineByStage = [
-  { stage: 'New', count: 12, value: 180000 },
-  { stage: 'Contacted', count: 8, value: 240000 },
-  { stage: 'Interested', count: 15, value: 450000 },
-  { stage: 'Proposal', count: 6, value: 360000 },
-]
+const statusLabels: Record<string, string> = {
+  nouveau:     'Nouveau',
+  contacté:    'Contacté',
+  intéressé:   'Intéressé',
+  proposition: 'Proposition',
+  gagné:       'Gagné',
+  perdu:       'Perdu',
+}
 
 export function AnalyticsPage() {
   const { user, hasPermission } = useAuth()
-  const { leads } = useCrmStore()
+
+  const [leads, setLeads]               = useState<any[]>([])
+  const [dashboardData, setDashboardData] = useState<any>(null)
+  const [loading, setLoading]           = useState(true)
+
+  useEffect(() => {
+    Promise.all([
+      leadService.getAll(),
+      dashboardService.get(),
+    ])
+      .then(([leadsRes, dashRes]) => {
+        setLeads(leadsRes.data)
+        setDashboardData(dashRes.data)
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [])
 
   if (!user || !hasPermission('view_analytics')) {
     return (
       <div className="flex flex-col items-center justify-center h-[50vh] space-y-4">
         <Target className="h-12 w-12 text-muted-foreground" />
-        <h2 className="text-xl font-semibold">Access Restricted</h2>
-        <p className="text-muted-foreground">You {"don't"} have permission to view analytics.</p>
+        <h2 className="text-xl font-semibold">Accès restreint</h2>
+        <p className="text-muted-foreground">Vous n'avez pas la permission de consulter les analytics.</p>
       </div>
     )
   }
 
-  const totalRevenue = revenueData.reduce((sum, d) => sum + d.revenue, 0)
-  const avgDealSize = totalRevenue / 15 // Assuming 15 deals
-  const conversionRate = conversionData[conversionData.length - 1].rate
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-[50vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  // KPIs calculés depuis les données réelles
+  const totalRevenue   = leads.filter(l => l.status === 'gagné').reduce((sum, l) => sum + (l.amount ?? 0), 0)
+  const wonLeads       = leads.filter(l => l.status === 'gagné')
+  const avgDealSize    = wonLeads.length > 0 ? totalRevenue / wonLeads.length : 0
+  const conversionRate = leads.length > 0 ? Math.round((wonLeads.length / leads.length) * 100) : 0
+  const activeLeads    = leads.filter(l => !['gagné', 'perdu'].includes(l.status))
+
+  // Pipeline par statut depuis les leads réels
+  const pipelineByStage = ['nouveau', 'contacté', 'intéressé', 'proposition'].map(status => ({
+    stage: statusLabels[status],
+    count: leads.filter(l => l.status === status).length,
+    value: leads.filter(l => l.status === status).reduce((sum, l) => sum + (l.amount ?? 0), 0),
+  }))
+
+  const totalRevenueSample = revenueData.reduce((sum, d) => sum + d.revenue, 0)
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Analytics & Reports</h1>
-          <p className="text-muted-foreground">
-            Track performance metrics and insights
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Analytics & Rapports</h1>
+          <p className="text-muted-foreground">Suivez vos métriques de performance</p>
         </div>
         <div className="flex items-center gap-3">
           <Select defaultValue="6m">
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-[160px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="1m">Last Month</SelectItem>
-              <SelectItem value="3m">Last 3 Months</SelectItem>
-              <SelectItem value="6m">Last 6 Months</SelectItem>
-              <SelectItem value="1y">Last Year</SelectItem>
+              <SelectItem value="1m">Dernier mois</SelectItem>
+              <SelectItem value="3m">3 derniers mois</SelectItem>
+              <SelectItem value="6m">6 derniers mois</SelectItem>
+              <SelectItem value="1y">Dernière année</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline">
-            <Download className="h-4 w-4" />
-            Export
+            <Download className="h-4 w-4 mr-2" />
+            Exporter
           </Button>
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards — données réelles */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Revenue
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Revenu total</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(totalRevenue)}</div>
-            <div className="flex items-center text-xs text-green-600">
-              <TrendingUp className="h-3 w-3 mr-1" />
-              +12% vs last period
-            </div>
+            <p className="text-xs text-muted-foreground mt-1">Deals gagnés</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Avg Deal Size
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Taille moy. des deals</CardTitle>
             <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(avgDealSize)}</div>
-            <div className="flex items-center text-xs text-green-600">
-              <TrendingUp className="h-3 w-3 mr-1" />
-              +8% vs last period
-            </div>
+            <p className="text-xs text-muted-foreground mt-1">Par deal gagné</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Conversion Rate
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Taux de conversion</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{conversionRate}%</div>
-            <div className="flex items-center text-xs text-green-600">
-              <TrendingUp className="h-3 w-3 mr-1" />
-              +5% vs last period
-            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {wonLeads.length} gagnés / {leads.length} total
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Active Leads
-            </CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Leads actifs</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{leads.length}</div>
-            <div className="flex items-center text-xs text-red-600">
-              <TrendingDown className="h-3 w-3 mr-1" />
-              -3% vs last period
-            </div>
+            <div className="text-2xl font-bold">{activeLeads.length}</div>
+            <p className="text-xs text-muted-foreground mt-1">En cours de traitement</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Charts Row 1 */}
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Revenue vs Target */}
         <Card>
           <CardHeader>
-            <CardTitle>Revenue vs Target</CardTitle>
-            <CardDescription>Monthly revenue compared to targets</CardDescription>
+            <CardTitle>Revenu vs Objectif</CardTitle>
+            <CardDescription>Revenu mensuel comparé aux objectifs</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">
@@ -212,7 +228,7 @@ export function AnalyticsPage() {
                 <AreaChart data={revenueData}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
                   <XAxis dataKey="month" className="text-xs" />
-                  <YAxis className="text-xs" tickFormatter={(v) => `$${v / 1000}k`} />
+                  <YAxis className="text-xs" tickFormatter={(v) => `${v / 1000}k€`} />
                   <Tooltip
                     formatter={(value: number) => formatCurrency(value)}
                     contentStyle={{
@@ -227,14 +243,14 @@ export function AnalyticsPage() {
                     stroke="hsl(var(--muted-foreground))"
                     fill="hsl(var(--muted))"
                     strokeDasharray="5 5"
-                    name="Target"
+                    name="Objectif"
                   />
                   <Area
                     type="monotone"
                     dataKey="revenue"
                     stroke="hsl(var(--primary))"
                     fill="hsl(var(--primary) / 0.2)"
-                    name="Revenue"
+                    name="Revenu"
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -242,11 +258,10 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        {/* Conversion Rate Trend */}
         <Card>
           <CardHeader>
-            <CardTitle>Conversion Rate Trend</CardTitle>
-            <CardDescription>Lead to deal conversion over time</CardDescription>
+            <CardTitle>Tendance du taux de conversion</CardTitle>
+            <CardDescription>Conversion lead → deal dans le temps</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[300px]">
@@ -269,7 +284,7 @@ export function AnalyticsPage() {
                     stroke="hsl(var(--accent))"
                     strokeWidth={2}
                     dot={{ fill: 'hsl(var(--accent))' }}
-                    name="Conversion Rate"
+                    name="Taux de conversion"
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -280,11 +295,10 @@ export function AnalyticsPage() {
 
       {/* Charts Row 2 */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Lead Sources */}
         <Card>
           <CardHeader>
-            <CardTitle>Lead Sources</CardTitle>
-            <CardDescription>Where your leads come from</CardDescription>
+            <CardTitle>Sources de leads</CardTitle>
+            <CardDescription>Provenance de vos leads</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[250px]">
@@ -318,11 +332,11 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        {/* Pipeline by Stage */}
+        {/* Pipeline par statut — données réelles */}
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Pipeline by Stage</CardTitle>
-            <CardDescription>Value distribution across pipeline stages</CardDescription>
+            <CardTitle>Pipeline par statut</CardTitle>
+            <CardDescription>Valeur réelle du pipeline par étape</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="h-[250px]">
@@ -330,7 +344,7 @@ export function AnalyticsPage() {
                 <BarChart data={pipelineByStage}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
                   <XAxis dataKey="stage" className="text-xs" />
-                  <YAxis className="text-xs" tickFormatter={(v) => `$${v / 1000}k`} />
+                  <YAxis className="text-xs" tickFormatter={(v) => `${v / 1000}k€`} />
                   <Tooltip
                     formatter={(value: number) => formatCurrency(value)}
                     contentStyle={{
@@ -339,7 +353,7 @@ export function AnalyticsPage() {
                       borderRadius: '8px',
                     }}
                   />
-                  <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="Pipeline Value" />
+                  <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} name="Valeur pipeline" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -347,54 +361,11 @@ export function AnalyticsPage() {
         </Card>
       </div>
 
-      {/* Team Performance */}
-      {hasPermission('view_team_performance') && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Team Performance</CardTitle>
-            <CardDescription>Individual sales rep metrics</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-6">
-              {mockTeamMembers.map((member) => {
-                const target = 300000
-                const progress = (member.revenue / target) * 100
-                return (
-                  <div key={member.id} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-10 w-10">
-                          <AvatarImage src={member.avatar} />
-                          <AvatarFallback>{getInitials(member.name)}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <p className="font-medium">{member.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {member.leadsCount} leads · {member.wonDeals} won
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-bold">{formatCurrency(member.revenue)}</p>
-                        <p className="text-sm text-muted-foreground">
-                          of {formatCurrency(target)} target
-                        </p>
-                      </div>
-                    </div>
-                    <Progress value={progress} className="h-2" />
-                  </div>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Activity Overview */}
+      {/* Activité hebdomadaire */}
       <Card>
         <CardHeader>
-          <CardTitle>Weekly Activity</CardTitle>
-          <CardDescription>Team activity by type</CardDescription>
+          <CardTitle>Activité hebdomadaire</CardTitle>
+          <CardDescription>Activité de l'équipe par type</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-[300px]">
@@ -411,9 +382,9 @@ export function AnalyticsPage() {
                   }}
                 />
                 <Legend />
-                <Bar dataKey="calls" fill="#22c55e" name="Calls" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="emails" fill="#3b82f6" name="Emails" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="meetings" fill="#a855f7" name="Meetings" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="calls"    fill="#22c55e" name="Appels"    radius={[2, 2, 0, 0]} />
+                <Bar dataKey="emails"   fill="#3b82f6" name="Emails"    radius={[2, 2, 0, 0]} />
+                <Bar dataKey="meetings" fill="#a855f7" name="Réunions"  radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

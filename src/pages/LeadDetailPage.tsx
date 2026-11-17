@@ -2,19 +2,25 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { leadService, interactionService, taskService, aiService } from '@/lib/services'
-import { cn, formatCurrency, formatDate, formatRelativeTime, getInitials } from '@/utils'
+import { cn, formatCurrency, formatDate, formatRelativeTime } from '@/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
-  ArrowLeft, Building2, Mail, Phone, Calendar,
-  DollarSign, MessageSquare, CheckSquare, Sparkles,
-  Send, FileText, Video, AlertCircle, TrendingUp,
-  Loader2, Copy, Check,
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  ArrowLeft, Building2, Mail, Phone, Calendar, DollarSign,
+  MessageSquare, CheckSquare, Sparkles, Send, FileText, Video,
+  AlertCircle, TrendingUp, Loader2, Copy, Check,
 } from 'lucide-react'
 
 const statusLabels: Record<string, string> = {
@@ -55,19 +61,16 @@ export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
 
-  // Lead & données
   const [lead, setLead] = useState<any>(null)
   const [interactions, setInteractions] = useState<any[]>([])
   const [tasks, setTasks] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
 
-  // Nouvelle interaction
   const [newInteractionContent, setNewInteractionContent] = useState('')
   const [newInteractionType, setNewInteractionType] = useState('note')
   const [savingInteraction, setSavingInteraction] = useState(false)
 
-  // IA
   const [aiEmail, setAiEmail] = useState('')
   const [aiSummary, setAiSummary] = useState('')
   const [aiPriority, setAiPriority] = useState('')
@@ -76,14 +79,16 @@ export function LeadDetailPage() {
   const [loadingPriority, setLoadingPriority] = useState(false)
   const [copiedEmail, setCopiedEmail] = useState(false)
 
-  // Toast maison simple
+  const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const [newTask, setNewTask] = useState({ titre: '', deadline: '' })
+  const [savingTask, setSavingTask] = useState(false)
+
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3000)
   }
 
-  // ── Chargement initial ───────────────────────────────────────
   useEffect(() => {
     const fetchAll = async () => {
       if (!id) return
@@ -96,7 +101,7 @@ export function LeadDetailPage() {
         setLead(leadRes.data)
         setInteractions(interactionsRes.data)
         setTasks(tasksRes.data)
-      } catch (err) {
+      } catch {
         setNotFound(true)
       } finally {
         setLoading(false)
@@ -105,7 +110,6 @@ export function LeadDetailPage() {
     fetchAll()
   }, [id])
 
-  // ── Changement de statut ─────────────────────────────────────
   const handleStatusChange = async (newStatus: string) => {
     if (!lead) return
     const oldStatus = lead.status
@@ -119,7 +123,6 @@ export function LeadDetailPage() {
     }
   }
 
-  // ── Ajouter une interaction ──────────────────────────────────
   const handleAddInteraction = async () => {
     if (!newInteractionContent.trim() || !lead) return
     setSavingInteraction(true)
@@ -132,75 +135,91 @@ export function LeadDetailPage() {
       setInteractions(prev => [res.data, ...prev])
       setNewInteractionContent('')
       showToast('Interaction enregistrée')
-    } catch (err) {
-      showToast('Erreur lors de l\'enregistrement', 'error')
+    } catch {
+      showToast("Erreur lors de l'enregistrement", 'error')
     } finally {
       setSavingInteraction(false)
     }
   }
 
-  // ── IA — Générer email ───────────────────────────────────────
+  const handleAddTask = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newTask.titre.trim() || !lead) return
+    setSavingTask(true)
+    try {
+      const res = await taskService.create({
+        titre: newTask.titre,
+        deadline: newTask.deadline || null,
+        leadId: lead.id,
+        userId: user?.id ?? null,
+      })
+      setTasks(prev => [...prev, res.data])
+      setNewTask({ titre: '', deadline: '' })
+      setAddTaskOpen(false)
+      showToast('Tâche créée')
+    } catch {
+      showToast('Erreur lors de la création', 'error')
+    } finally {
+      setSavingTask(false)
+    }
+  }
+
+  const handleCompleteTask = async (taskId: number) => {
+    try {
+      await taskService.complete(taskId)
+      setTasks(prev => prev.map(t => t.id === taskId ? { ...t, statut: 'fait' } : t))
+      showToast('Tâche complétée')
+    } catch {
+      showToast('Erreur', 'error')
+    }
+  }
+
   const handleGenerateEmail = async () => {
     setLoadingEmail(true)
     setAiEmail('')
     try {
       const res = await aiService.generateEmail(lead.id)
       setAiEmail(res.data.content)
-      showToast('Email généré par l\'IA')
-    } catch (err) {
+      showToast("Email généré par l'IA")
+    } catch {
       showToast('Erreur génération email IA', 'error')
     } finally {
       setLoadingEmail(false)
     }
   }
 
-  // ── IA — Résumé intelligent ──────────────────────────────────
   const handleSummarize = async () => {
     setLoadingSummary(true)
     setAiSummary('')
     try {
       const res = await aiService.summarize(lead.id)
       setAiSummary(res.data.content)
-      showToast('Résumé généré par l\'IA')
-    } catch (err) {
+      showToast("Résumé généré par l'IA")
+    } catch {
       showToast('Erreur génération résumé IA', 'error')
     } finally {
       setLoadingSummary(false)
     }
   }
 
-  // ── IA — Priorité ────────────────────────────────────────────
   const handlePriority = async () => {
     setLoadingPriority(true)
     try {
       const res = await aiService.getPriority(lead.id)
       setAiPriority(res.data.content)
-    } catch (err) {
+    } catch {
       showToast('Erreur analyse priorité', 'error')
     } finally {
       setLoadingPriority(false)
     }
   }
 
-  // ── Copier email ─────────────────────────────────────────────
   const handleCopyEmail = () => {
     navigator.clipboard.writeText(aiEmail)
     setCopiedEmail(true)
     setTimeout(() => setCopiedEmail(false), 2000)
   }
 
-  // ── Compléter tâche ──────────────────────────────────────────
-  const handleCompleteTask = async (taskId: number) => {
-    try {
-      await taskService.complete(taskId)
-      setTasks(prev => prev.map(t => t.id === taskId ? { ...t, statut: 'fait' } : t))
-      showToast('Tâche complétée')
-    } catch (err) {
-      showToast('Erreur', 'error')
-    }
-  }
-
-  // ── États de chargement ──────────────────────────────────────
   if (loading) return (
     <div className="flex items-center justify-center h-64">
       <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -218,10 +237,9 @@ export function LeadDetailPage() {
   return (
     <div className="space-y-6">
 
-      {/* Toast maison */}
       {toast && (
         <div className={cn(
-          'fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium transition-all',
+          'fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium',
           toast.type === 'success' ? 'bg-green-600' : 'bg-red-600'
         )}>
           {toast.message}
@@ -250,20 +268,14 @@ export function LeadDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={handleGenerateEmail} disabled={loadingEmail}>
-            {loadingEmail
-              ? <Loader2 className="h-4 w-4 animate-spin" />
-              : <Mail className="h-4 w-4" />}
-            Email IA
-          </Button>
-        </div>
+        <Button onClick={handleGenerateEmail} disabled={loadingEmail}>
+          {loadingEmail ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Mail className="h-4 w-4 mr-2" />}
+          Email IA
+        </Button>
       </div>
 
       {/* Main Content */}
       <div className="grid gap-6 lg:grid-cols-3">
-
-        {/* Colonne gauche */}
         <div className="lg:col-span-2 space-y-6">
 
           {/* Pipeline Stage */}
@@ -309,9 +321,7 @@ export function LeadDetailPage() {
               </TabsTrigger>
             </TabsList>
 
-            {/* Activité */}
             <TabsContent value="activity" className="space-y-4">
-              {/* Ajouter une interaction */}
               <Card>
                 <CardContent className="pt-4">
                   <div className="space-y-3">
@@ -328,9 +338,7 @@ export function LeadDetailPage() {
                           <SelectItem value="relance">Relance</SelectItem>
                         </SelectContent>
                       </Select>
-                      <span className="text-sm text-muted-foreground">
-                        Enregistrer une interaction
-                      </span>
+                      <span className="text-sm text-muted-foreground">Enregistrer une interaction</span>
                     </div>
                     <Textarea
                       placeholder="Décrivez l'interaction..."
@@ -354,16 +362,13 @@ export function LeadDetailPage() {
                 </CardContent>
               </Card>
 
-              {/* Timeline */}
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Historique</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {interactions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      Aucune interaction enregistrée.
-                    </p>
+                    <p className="text-sm text-muted-foreground text-center py-8">Aucune interaction enregistrée.</p>
                   ) : (
                     <div className="space-y-6">
                       {interactions.map((interaction, index) => {
@@ -387,9 +392,7 @@ export function LeadDetailPage() {
                                 </span>
                               </div>
                               <p className="text-sm text-muted-foreground">{interaction.contenu}</p>
-                              <p className="text-xs text-muted-foreground">
-                                par {interaction.userName ?? '—'}
-                              </p>
+                              <p className="text-xs text-muted-foreground">par {interaction.userName ?? '—'}</p>
                             </div>
                           </div>
                         )
@@ -400,18 +403,15 @@ export function LeadDetailPage() {
               </Card>
             </TabsContent>
 
-            {/* Tâches */}
             <TabsContent value="tasks">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle className="text-base">Tâches associées</CardTitle>
-                  <Button size="sm">Ajouter une tâche</Button>
+                  <Button size="sm" onClick={() => setAddTaskOpen(true)}>Ajouter une tâche</Button>
                 </CardHeader>
                 <CardContent>
                   {tasks.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      Aucune tâche pour ce lead.
-                    </p>
+                    <p className="text-sm text-muted-foreground text-center py-8">Aucune tâche pour ce lead.</p>
                   ) : (
                     <div className="space-y-3">
                       {tasks.map((task) => (
@@ -430,11 +430,7 @@ export function LeadDetailPage() {
                           </div>
                           <Badge variant="outline">{task.statut}</Badge>
                           {task.statut !== 'fait' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleCompleteTask(task.id)}
-                            >
+                            <Button size="sm" variant="outline" onClick={() => handleCompleteTask(task.id)}>
                               Terminer
                             </Button>
                           )}
@@ -450,8 +446,6 @@ export function LeadDetailPage() {
 
         {/* Colonne droite */}
         <div className="space-y-6">
-
-          {/* Infos du lead */}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Informations</CardTitle>
@@ -498,7 +492,6 @@ export function LeadDetailPage() {
             </CardContent>
           </Card>
 
-          {/* IA — Section principale */}
           <Card className="border-accent/50">
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -507,48 +500,21 @@ export function LeadDetailPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-
-              {/* Boutons IA */}
               <div className="space-y-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handleGenerateEmail}
-                  disabled={loadingEmail}
-                >
-                  {loadingEmail
-                    ? <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    : <Mail className="h-4 w-4 mr-2" />}
+                <Button variant="outline" size="sm" className="w-full justify-start" onClick={handleGenerateEmail} disabled={loadingEmail}>
+                  {loadingEmail ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Mail className="h-4 w-4 mr-2" />}
                   Générer email de relance
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handleSummarize}
-                  disabled={loadingSummary}
-                >
-                  {loadingSummary
-                    ? <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    : <FileText className="h-4 w-4 mr-2" />}
+                <Button variant="outline" size="sm" className="w-full justify-start" onClick={handleSummarize} disabled={loadingSummary}>
+                  {loadingSummary ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <FileText className="h-4 w-4 mr-2" />}
                   Résumé intelligent
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={handlePriority}
-                  disabled={loadingPriority}
-                >
-                  {loadingPriority
-                    ? <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    : <TrendingUp className="h-4 w-4 mr-2" />}
+                <Button variant="outline" size="sm" className="w-full justify-start" onClick={handlePriority} disabled={loadingPriority}>
+                  {loadingPriority ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <TrendingUp className="h-4 w-4 mr-2" />}
                   Analyser la priorité
                 </Button>
               </div>
 
-              {/* Résultat — Priorité */}
               {aiPriority && (
                 <div className="rounded-lg bg-muted/50 p-3">
                   <p className="text-xs font-medium text-muted-foreground mb-1">Priorité IA</p>
@@ -556,7 +522,6 @@ export function LeadDetailPage() {
                 </div>
               )}
 
-              {/* Résultat — Résumé */}
               {aiSummary && (
                 <div className="rounded-lg bg-muted/50 p-3">
                   <p className="text-xs font-medium text-muted-foreground mb-1">Résumé IA</p>
@@ -564,20 +529,12 @@ export function LeadDetailPage() {
                 </div>
               )}
 
-              {/* Résultat — Email généré */}
               {aiEmail && (
                 <div className="rounded-lg border bg-card p-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-medium text-muted-foreground">Email généré</p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-2"
-                      onClick={handleCopyEmail}
-                    >
-                      {copiedEmail
-                        ? <Check className="h-3 w-3 text-green-600" />
-                        : <Copy className="h-3 w-3" />}
+                    <Button variant="ghost" size="sm" className="h-6 px-2" onClick={handleCopyEmail}>
+                      {copiedEmail ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
                     </Button>
                   </div>
                   <Textarea
@@ -587,12 +544,46 @@ export function LeadDetailPage() {
                   />
                 </div>
               )}
-
             </CardContent>
           </Card>
-
         </div>
       </div>
+
+      {/* Dialog Ajouter une tâche */}
+      <Dialog open={addTaskOpen} onOpenChange={setAddTaskOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nouvelle tâche</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddTask} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Titre *</Label>
+              <Input
+                value={newTask.titre}
+                onChange={e => setNewTask({ ...newTask, titre: e.target.value })}
+                placeholder="Ex: Envoyer la proposition"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Échéance</Label>
+              <Input
+                type="date"
+                value={newTask.deadline}
+                onChange={e => setNewTask({ ...newTask, deadline: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setAddTaskOpen(false)}>Annuler</Button>
+              <Button type="submit" disabled={savingTask}>
+                {savingTask && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Créer
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
     </div>
   )
 }

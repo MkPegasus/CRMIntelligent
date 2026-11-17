@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
+import { userService } from '@/lib/services'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,24 +8,13 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import { useToast } from '@/../hooks/use-toast'
 import {
-  User,
-  Bell,
-  Shield,
-  Palette,
-  Globe,
-  Mail,
-  Building2,
-  Save,
-  Camera,
+  User, Bell, Shield, Palette,
+  Globe, Mail, Building2, Save,
+  Loader2,
 } from 'lucide-react'
 
 export function SettingsPage() {
@@ -34,9 +24,9 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Settings</h1>
+        <h1 className="text-3xl font-bold text-foreground">Paramètres</h1>
         <p className="text-muted-foreground mt-1">
-          Manage your account settings and preferences
+          Gérez vos préférences et paramètres de compte
         </p>
       </div>
 
@@ -44,7 +34,7 @@ export function SettingsPage() {
         <TabsList className="grid w-full grid-cols-2 lg:grid-cols-5">
           <TabsTrigger value="profile" className="flex items-center gap-2">
             <User className="h-4 w-4" />
-            <span className="hidden sm:inline">Profile</span>
+            <span className="hidden sm:inline">Profil</span>
           </TabsTrigger>
           <TabsTrigger value="notifications" className="flex items-center gap-2">
             <Bell className="h-4 w-4" />
@@ -52,34 +42,30 @@ export function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="security" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
-            <span className="hidden sm:inline">Security</span>
+            <span className="hidden sm:inline">Sécurité</span>
           </TabsTrigger>
           <TabsTrigger value="appearance" className="flex items-center gap-2">
             <Palette className="h-4 w-4" />
-            <span className="hidden sm:inline">Appearance</span>
+            <span className="hidden sm:inline">Apparence</span>
           </TabsTrigger>
           <TabsTrigger value="company" className="flex items-center gap-2">
             <Building2 className="h-4 w-4" />
-            <span className="hidden sm:inline">Company</span>
+            <span className="hidden sm:inline">Entreprise</span>
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile">
           <ProfileSettings user={user} />
         </TabsContent>
-
         <TabsContent value="notifications">
           <NotificationSettings />
         </TabsContent>
-
         <TabsContent value="security">
-          <SecuritySettings />
+          <SecuritySettings user={user} />
         </TabsContent>
-
         <TabsContent value="appearance">
           <AppearanceSettings />
         </TabsContent>
-
         <TabsContent value="company">
           <CompanySettings />
         </TabsContent>
@@ -88,43 +74,53 @@ export function SettingsPage() {
   )
 }
 
+// ── Profil ────────────────────────────────────────────────────────────────────
 function ProfileSettings({ user }: { user: any }) {
+  const { toast } = useToast()
+  const [loading, setLoading] = useState(false)
   const [profile, setProfile] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    phone: '+1 (555) 123-4567',
-    title: 'Sales Manager',
-    bio: 'Experienced sales professional with a passion for building relationships.',
-    timezone: 'America/New_York',
+    name: user?.name ?? '',
+    email: user?.email ?? '',
+    telephone: user?.telephone ?? '',
+    poste: 'Commercial',
+    bio: '',
+    timezone: 'Africa/Douala',
   })
+
+  const handleSave = async () => {
+    setLoading(true)
+    try {
+      await userService.update(user.id, {
+        name: profile.name,
+        email: profile.email,
+        telephone: profile.telephone,
+        role: user.role === 'sales_rep' ? 'commercial' : user.role,
+      })
+      toast({ title: 'Profil mis à jour' })
+    } catch {
+      toast({ title: 'Erreur lors de la mise à jour', variant: 'destructive' })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
-          <CardDescription>Update your personal details and public profile</CardDescription>
+          <CardTitle>Informations personnelles</CardTitle>
+          <CardDescription>Mettez à jour vos informations de profil</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+
+          {/* Avatar */}
           <div className="flex items-center gap-6">
-            <div className="relative">
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
-                {profile.name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')}
-              </div>
-              <Button
-                size="icon"
-                variant="outline"
-                className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full"
-              >
-                <Camera className="h-4 w-4" />
-              </Button>
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
+              {profile.name.split(' ').map((n : string) => n[0]).join('').toUpperCase()}
             </div>
             <div>
               <h3 className="font-semibold">{profile.name}</h3>
-              <p className="text-sm text-muted-foreground">{profile.title}</p>
+              <p className="text-sm text-muted-foreground">{profile.poste}</p>
             </div>
           </div>
 
@@ -132,7 +128,7 @@ function ProfileSettings({ user }: { user: any }) {
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="name">Full Name</Label>
+              <Label htmlFor="name">Nom complet</Label>
               <Input
                 id="name"
                 value={profile.name}
@@ -140,7 +136,7 @@ function ProfileSettings({ user }: { user: any }) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
+              <Label htmlFor="email">Adresse email</Label>
               <Input
                 id="email"
                 type="email"
@@ -149,35 +145,37 @@ function ProfileSettings({ user }: { user: any }) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
+              <Label htmlFor="telephone">Téléphone</Label>
               <Input
-                id="phone"
-                value={profile.phone}
-                onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                id="telephone"
+                value={profile.telephone}
+                onChange={(e) => setProfile({ ...profile, telephone: e.target.value })}
+                placeholder="+237 6XX XXX XXX"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="title">Job Title</Label>
+              <Label htmlFor="poste">Poste</Label>
               <Input
-                id="title"
-                value={profile.title}
-                onChange={(e) => setProfile({ ...profile, title: e.target.value })}
+                id="poste"
+                value={profile.poste}
+                onChange={(e) => setProfile({ ...profile, poste: e.target.value })}
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="bio">Bio</Label>
+            <Label htmlFor="bio">Biographie</Label>
             <Textarea
               id="bio"
               value={profile.bio}
               onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+              placeholder="Décrivez-vous en quelques mots..."
               rows={3}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="timezone">Timezone</Label>
+            <Label htmlFor="timezone">Fuseau horaire</Label>
             <Select
               value={profile.timezone}
               onValueChange={(value) => setProfile({ ...profile, timezone: value })}
@@ -187,20 +185,21 @@ function ProfileSettings({ user }: { user: any }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="America/New_York">Eastern Time (ET)</SelectItem>
-                <SelectItem value="America/Chicago">Central Time (CT)</SelectItem>
-                <SelectItem value="America/Denver">Mountain Time (MT)</SelectItem>
-                <SelectItem value="America/Los_Angeles">Pacific Time (PT)</SelectItem>
-                <SelectItem value="Europe/London">London (GMT)</SelectItem>
+                <SelectItem value="Africa/Douala">Douala (WAT)</SelectItem>
+                <SelectItem value="Africa/Lagos">Lagos (WAT)</SelectItem>
                 <SelectItem value="Europe/Paris">Paris (CET)</SelectItem>
+                <SelectItem value="Europe/London">Londres (GMT)</SelectItem>
+                <SelectItem value="America/New_York">New York (ET)</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="flex justify-end">
-            <Button>
-              <Save className="mr-2 h-4 w-4" />
-              Save Changes
+            <Button onClick={handleSave} disabled={loading}>
+              {loading
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                : <Save className="mr-2 h-4 w-4" />}
+              Enregistrer
             </Button>
           </div>
         </CardContent>
@@ -209,7 +208,9 @@ function ProfileSettings({ user }: { user: any }) {
   )
 }
 
+// ── Notifications ─────────────────────────────────────────────────────────────
 function NotificationSettings() {
+  const { toast } = useToast()
   const [notifications, setNotifications] = useState({
     emailLeads: true,
     emailTasks: true,
@@ -218,223 +219,180 @@ function NotificationSettings() {
     pushTasks: false,
     pushDeals: true,
     weeklyDigest: true,
-    marketingEmails: false,
   })
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Email Notifications</CardTitle>
-          <CardDescription>Choose what updates you receive via email</CardDescription>
+          <CardTitle>Notifications par email</CardTitle>
+          <CardDescription>Choisissez les mises à jour que vous recevez par email</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>New Lead Assignments</Label>
-              <p className="text-sm text-muted-foreground">
-                Get notified when a new lead is assigned to you
-              </p>
+          {[
+            { key: 'emailLeads', label: 'Nouveau lead assigné', desc: 'Soyez notifié lorsqu\'un lead vous est assigné' },
+            { key: 'emailTasks', label: 'Rappels de tâches', desc: 'Recevez des rappels pour les tâches en retard' },
+            { key: 'emailDeals', label: 'Mise à jour des deals', desc: 'Soyez notifié des changements d\'étape dans le pipeline' },
+            { key: 'weeklyDigest', label: 'Résumé hebdomadaire', desc: 'Un résumé de votre activité CRM chaque semaine' },
+          ].map(({ key, label, desc }) => (
+            <div key={key}>
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label>{label}</Label>
+                  <p className="text-sm text-muted-foreground">{desc}</p>
+                </div>
+                <Switch
+                  checked={notifications[key as keyof typeof notifications]}
+                  onCheckedChange={(checked) =>
+                    setNotifications({ ...notifications, [key]: checked })
+                  }
+                />
+              </div>
+              <Separator className="mt-4" />
             </div>
-            <Switch
-              checked={notifications.emailLeads}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, emailLeads: checked })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Task Reminders</Label>
-              <p className="text-sm text-muted-foreground">
-                Receive reminders for upcoming and overdue tasks
-              </p>
-            </div>
-            <Switch
-              checked={notifications.emailTasks}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, emailTasks: checked })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Deal Updates</Label>
-              <p className="text-sm text-muted-foreground">
-                Get notified about deal stage changes and milestones
-              </p>
-            </div>
-            <Switch
-              checked={notifications.emailDeals}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, emailDeals: checked })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Weekly Digest</Label>
-              <p className="text-sm text-muted-foreground">
-                Receive a weekly summary of your CRM activity
-              </p>
-            </div>
-            <Switch
-              checked={notifications.weeklyDigest}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, weeklyDigest: checked })
-              }
-            />
-          </div>
+          ))}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Push Notifications</CardTitle>
-          <CardDescription>Configure browser push notifications</CardDescription>
+          <CardTitle>Notifications push</CardTitle>
+          <CardDescription>Configurez les notifications du navigateur</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Lead Activity</Label>
-              <p className="text-sm text-muted-foreground">
-                Instant notifications for lead interactions
-              </p>
+          {[
+            { key: 'pushLeads', label: 'Activité des leads', desc: 'Notifications instantanées pour les interactions' },
+            { key: 'pushTasks', label: 'Alertes de tâches', desc: 'Alertes pour les tâches dues dans 24h' },
+            { key: 'pushDeals', label: 'Deals conclus', desc: 'Célébrez quand des deals sont gagnés' },
+          ].map(({ key, label, desc }) => (
+            <div key={key}>
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label>{label}</Label>
+                  <p className="text-sm text-muted-foreground">{desc}</p>
+                </div>
+                <Switch
+                  checked={notifications[key as keyof typeof notifications]}
+                  onCheckedChange={(checked) =>
+                    setNotifications({ ...notifications, [key]: checked })
+                  }
+                />
+              </div>
+              <Separator className="mt-4" />
             </div>
-            <Switch
-              checked={notifications.pushLeads}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, pushLeads: checked })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Task Due Alerts</Label>
-              <p className="text-sm text-muted-foreground">
-                Push alerts for tasks due within 24 hours
-              </p>
-            </div>
-            <Switch
-              checked={notifications.pushTasks}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, pushTasks: checked })
-              }
-            />
-          </div>
-          <Separator />
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Deal Closures</Label>
-              <p className="text-sm text-muted-foreground">
-                Celebrate when deals are won
-              </p>
-            </div>
-            <Switch
-              checked={notifications.pushDeals}
-              onCheckedChange={(checked) =>
-                setNotifications({ ...notifications, pushDeals: checked })
-              }
-            />
-          </div>
+          ))}
         </CardContent>
       </Card>
 
       <div className="flex justify-end">
-        <Button>
+        <Button onClick={() => toast({ title: 'Préférences enregistrées' })}>
           <Save className="mr-2 h-4 w-4" />
-          Save Preferences
+          Enregistrer les préférences
         </Button>
       </div>
     </div>
   )
 }
 
-function SecuritySettings() {
+// ── Sécurité ──────────────────────────────────────────────────────────────────
+function SecuritySettings({ user }: { user: any }) {
+  const { toast } = useToast()
+  const [loading, setLoading] = useState(false)
+  const [passwords, setPasswords] = useState({
+    current: '', newPwd: '', confirm: '',
+  })
+
+  const handleChangePassword = async () => {
+    if (passwords.newPwd !== passwords.confirm) {
+      toast({ title: 'Les mots de passe ne correspondent pas', variant: 'destructive' })
+      return
+    }
+    if (passwords.newPwd.length < 6) {
+      toast({ title: 'Le mot de passe doit contenir au moins 6 caractères', variant: 'destructive' })
+      return
+    }
+    setLoading(true)
+    try {
+      // À connecter quand l'endpoint backend existe
+      // await userService.changePassword({ currentPassword: passwords.current, newPassword: passwords.newPwd })
+      toast({ title: 'Mot de passe mis à jour' })
+      setPasswords({ current: '', newPwd: '', confirm: '' })
+    } catch {
+      toast({ title: 'Erreur lors de la mise à jour', variant: 'destructive' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Change Password</CardTitle>
-          <CardDescription>Update your password to keep your account secure</CardDescription>
+          <CardTitle>Changer le mot de passe</CardTitle>
+          <CardDescription>Mettez à jour votre mot de passe pour sécuriser votre compte</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="currentPassword">Current Password</Label>
-            <Input id="currentPassword" type="password" />
+            <Label htmlFor="currentPassword">Mot de passe actuel</Label>
+            <Input
+              id="currentPassword"
+              type="password"
+              value={passwords.current}
+              onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
+            />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="newPassword">New Password</Label>
-            <Input id="newPassword" type="password" />
+            <Label htmlFor="newPassword">Nouveau mot de passe</Label>
+            <Input
+              id="newPassword"
+              type="password"
+              value={passwords.newPwd}
+              onChange={(e) => setPasswords({ ...passwords, newPwd: e.target.value })}
+            />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm New Password</Label>
-            <Input id="confirmPassword" type="password" />
+            <Label htmlFor="confirmPassword">Confirmer le nouveau mot de passe</Label>
+            <Input
+              id="confirmPassword"
+              type="password"
+              value={passwords.confirm}
+              onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
+            />
           </div>
-          <Button>Update Password</Button>
+          <Button onClick={handleChangePassword} disabled={loading}>
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Mettre à jour le mot de passe
+          </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Two-Factor Authentication</CardTitle>
-          <CardDescription>Add an extra layer of security to your account</CardDescription>
+          <CardTitle>Session active</CardTitle>
+          <CardDescription>Votre session de connexion actuelle</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Enable 2FA</Label>
-              <p className="text-sm text-muted-foreground">
-                Require a verification code when signing in
-              </p>
-            </div>
-            <Switch />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Active Sessions</CardTitle>
-          <CardDescription>Manage your active login sessions</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent>
           <div className="flex items-center justify-between rounded-lg border p-4">
             <div className="space-y-1">
-              <p className="font-medium">Current Session</p>
+              <p className="font-medium">Session actuelle</p>
               <p className="text-sm text-muted-foreground">
-                Chrome on macOS - New York, US
+                Navigateur — Douala, Cameroun
               </p>
-              <p className="text-xs text-muted-foreground">Active now</p>
+              <p className="text-xs text-muted-foreground">Active maintenant</p>
             </div>
-            <Badge variant="outline" className="border-green-500 text-green-600">
-              Current
-            </Badge>
+            <span className="inline-flex items-center rounded-full border border-green-500 px-2.5 py-0.5 text-xs font-medium text-green-600">
+              Actuelle
+            </span>
           </div>
-          <Button variant="outline" className="w-full">
-            Sign Out All Other Sessions
-          </Button>
         </CardContent>
       </Card>
     </div>
   )
 }
 
-function Badge({ children, variant, className }: any) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${className}`}
-    >
-      {children}
-    </span>
-  )
-}
-
+// ── Apparence ─────────────────────────────────────────────────────────────────
 function AppearanceSettings() {
+  const { toast } = useToast()
   const [theme, setTheme] = useState('system')
   const [accentColor, setAccentColor] = useState('blue')
 
@@ -442,33 +400,33 @@ function AppearanceSettings() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Theme</CardTitle>
-          <CardDescription>Customize the appearance of the application</CardDescription>
+          <CardTitle>Thème</CardTitle>
+          <CardDescription>Personnalisez l'apparence de l'application</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-2">
-            <Label>Color Mode</Label>
+            <Label>Mode d'affichage</Label>
             <div className="grid grid-cols-3 gap-4">
-              {['light', 'dark', 'system'].map((mode) => (
+              {[
+                { id: 'light', label: 'Clair' },
+                { id: 'dark', label: 'Sombre' },
+                { id: 'system', label: 'Système' },
+              ].map((mode) => (
                 <button
-                  key={mode}
-                  onClick={() => setTheme(mode)}
+                  key={mode.id}
+                  onClick={() => setTheme(mode.id)}
                   className={`flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-colors ${
-                    theme === mode
+                    theme === mode.id
                       ? 'border-primary bg-primary/5'
                       : 'border-border hover:border-primary/50'
                   }`}
                 >
-                  <div
-                    className={`h-12 w-12 rounded-lg ${
-                      mode === 'light'
-                        ? 'bg-white border'
-                        : mode === 'dark'
-                        ? 'bg-gray-900'
-                        : 'bg-gradient-to-br from-white to-gray-900'
-                    }`}
-                  />
-                  <span className="text-sm font-medium capitalize">{mode}</span>
+                  <div className={`h-12 w-12 rounded-lg ${
+                    mode.id === 'light' ? 'bg-white border'
+                    : mode.id === 'dark' ? 'bg-gray-900'
+                    : 'bg-gradient-to-br from-white to-gray-900'
+                  }`} />
+                  <span className="text-sm font-medium">{mode.label}</span>
                 </button>
               ))}
             </div>
@@ -477,7 +435,7 @@ function AppearanceSettings() {
           <Separator />
 
           <div className="space-y-2">
-            <Label>Accent Color</Label>
+            <Label>Couleur d'accentuation</Label>
             <div className="flex gap-3">
               {[
                 { name: 'blue', color: 'bg-blue-500' },
@@ -490,9 +448,7 @@ function AppearanceSettings() {
                   key={option.name}
                   onClick={() => setAccentColor(option.name)}
                   className={`h-10 w-10 rounded-full ${option.color} ${
-                    accentColor === option.name
-                      ? 'ring-2 ring-offset-2 ring-primary'
-                      : ''
+                    accentColor === option.name ? 'ring-2 ring-offset-2 ring-primary' : ''
                   }`}
                 />
               ))}
@@ -503,26 +459,22 @@ function AppearanceSettings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Display</CardTitle>
-          <CardDescription>Configure how content is displayed</CardDescription>
+          <CardTitle>Affichage</CardTitle>
+          <CardDescription>Configurez la densité du contenu</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label>Compact Mode</Label>
-              <p className="text-sm text-muted-foreground">
-                Reduce spacing for denser content display
-              </p>
+              <Label>Mode compact</Label>
+              <p className="text-sm text-muted-foreground">Réduire l'espacement pour afficher plus de contenu</p>
             </div>
             <Switch />
           </div>
           <Separator />
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label>Show Avatars</Label>
-              <p className="text-sm text-muted-foreground">
-                Display user avatars in lists and cards
-              </p>
+              <Label>Afficher les avatars</Label>
+              <p className="text-sm text-muted-foreground">Afficher les avatars dans les listes</p>
             </div>
             <Switch defaultChecked />
           </div>
@@ -530,85 +482,81 @@ function AppearanceSettings() {
       </Card>
 
       <div className="flex justify-end">
-        <Button>
+        <Button onClick={() => toast({ title: 'Apparence enregistrée' })}>
           <Save className="mr-2 h-4 w-4" />
-          Save Appearance
+          Enregistrer
         </Button>
       </div>
     </div>
   )
 }
 
+// ── Entreprise ────────────────────────────────────────────────────────────────
 function CompanySettings() {
+  const { toast } = useToast()
   const [company, setCompany] = useState({
-    name: 'Acme Corporation',
-    website: 'https://acme.com',
-    industry: 'Technology',
-    size: '51-200',
-    address: '123 Business Ave, Suite 100',
-    city: 'San Francisco',
-    country: 'United States',
+    name: 'TechServices Cameroun SARL',
+    website: 'https://techservices-cm.com',
+    industry: 'Technologie',
+    size: '11-50',
+    address: 'Rue Drouot, Akwa',
+    city: 'Douala',
+    country: 'Cameroun',
   })
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Company Information</CardTitle>
-          <CardDescription>Update your organization details</CardDescription>
+          <CardTitle>Informations de l'entreprise</CardTitle>
+          <CardDescription>Mettez à jour les informations de votre organisation</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="companyName">Company Name</Label>
+              <Label>Nom de l'entreprise</Label>
               <Input
-                id="companyName"
                 value={company.name}
                 onChange={(e) => setCompany({ ...company, name: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="website">Website</Label>
+              <Label>Site web</Label>
               <Input
-                id="website"
                 value={company.website}
                 onChange={(e) => setCompany({ ...company, website: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="industry">Industry</Label>
+              <Label>Secteur d'activité</Label>
               <Select
                 value={company.industry}
                 onValueChange={(value) => setCompany({ ...company, industry: value })}
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Technology">Technology</SelectItem>
+                  <SelectItem value="Technologie">Technologie</SelectItem>
                   <SelectItem value="Finance">Finance</SelectItem>
-                  <SelectItem value="Healthcare">Healthcare</SelectItem>
-                  <SelectItem value="Retail">Retail</SelectItem>
-                  <SelectItem value="Manufacturing">Manufacturing</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
+                  <SelectItem value="BTP">BTP</SelectItem>
+                  <SelectItem value="Commerce">Commerce</SelectItem>
+                  <SelectItem value="Éducation">Éducation</SelectItem>
+                  <SelectItem value="Autre">Autre</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="size">Company Size</Label>
+              <Label>Taille de l'entreprise</Label>
               <Select
                 value={company.size}
                 onValueChange={(value) => setCompany({ ...company, size: value })}
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1-10">1-10 employees</SelectItem>
-                  <SelectItem value="11-50">11-50 employees</SelectItem>
-                  <SelectItem value="51-200">51-200 employees</SelectItem>
-                  <SelectItem value="201-500">201-500 employees</SelectItem>
-                  <SelectItem value="500+">500+ employees</SelectItem>
+                  <SelectItem value="1-10">1-10 employés</SelectItem>
+                  <SelectItem value="11-50">11-50 employés</SelectItem>
+                  <SelectItem value="51-200">51-200 employés</SelectItem>
+                  <SelectItem value="201-500">201-500 employés</SelectItem>
+                  <SelectItem value="500+">500+ employés</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -617,38 +565,33 @@ function CompanySettings() {
           <Separator />
 
           <div className="space-y-2">
-            <Label htmlFor="address">Address</Label>
+            <Label>Adresse</Label>
             <Input
-              id="address"
               value={company.address}
               onChange={(e) => setCompany({ ...company, address: e.target.value })}
             />
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="city">City</Label>
+              <Label>Ville</Label>
               <Input
-                id="city"
                 value={company.city}
                 onChange={(e) => setCompany({ ...company, city: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="country">Country</Label>
+              <Label>Pays</Label>
               <Select
                 value={company.country}
                 onValueChange={(value) => setCompany({ ...company, country: value })}
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="United States">United States</SelectItem>
-                  <SelectItem value="Canada">Canada</SelectItem>
-                  <SelectItem value="United Kingdom">United Kingdom</SelectItem>
-                  <SelectItem value="Germany">Germany</SelectItem>
+                  <SelectItem value="Cameroun">Cameroun</SelectItem>
+                  <SelectItem value="Côte d'Ivoire">Côte d'Ivoire</SelectItem>
+                  <SelectItem value="Sénégal">Sénégal</SelectItem>
                   <SelectItem value="France">France</SelectItem>
-                  <SelectItem value="Australia">Australia</SelectItem>
+                  <SelectItem value="Autre">Autre</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -658,31 +601,31 @@ function CompanySettings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Email Settings</CardTitle>
-          <CardDescription>Configure outgoing email settings</CardDescription>
+          <CardTitle>Intégration email</CardTitle>
+          <CardDescription>Configurez votre fournisseur d'email sortant</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
                 <Mail className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <p className="font-medium">Email Integration</p>
+                <p className="font-medium">Intégration Email</p>
                 <p className="text-sm text-muted-foreground">
-                  Connect your email provider for seamless communication
+                  Connectez votre fournisseur email pour une communication fluide
                 </p>
               </div>
             </div>
-            <Button variant="outline">Configure</Button>
+            <Button variant="outline">Configurer</Button>
           </div>
         </CardContent>
       </Card>
 
       <div className="flex justify-end">
-        <Button>
+        <Button onClick={() => toast({ title: 'Paramètres entreprise enregistrés' })}>
           <Save className="mr-2 h-4 w-4" />
-          Save Company Settings
+          Enregistrer
         </Button>
       </div>
     </div>
