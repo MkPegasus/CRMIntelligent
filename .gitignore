@@ -1,15 +1,21 @@
-# v0 sandbox internal files
-__v0_runtime_loader.js
-__v0_devtools.tsx
-__v0_jsx-dev-runtime.ts
-.snowflake/
-.v0-trash/
-.vercel/
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Java / Maven
+**/target/
+**/build/
+
+# Node.js
+**/node_modules/
+**/dist/
 
 # Environment variables
-.env*.local
-
-# Common ignores
-node_modules
-.next/
-.DS_Store
+.env
+.env.*
+!.env.example
+crm-backend/client.http
+crm-backend/client.http
