@@ -13,22 +13,20 @@ Academic project, defended in June 2026.
 - User management with JWT authentication
 - AI assistant: email drafting, lead summaries, priority suggestions
 
-
 ## Preview
 
 ![Dashboard](docs/dashboard.png)
 ![Pipeline](docs/pipeline.png)
-<!-- ![AI assistant](docs/ai-assistant.png) -->
-
+![AI assistant](docs/ai-assistant.png)
 
 ## Tech stack
 
-| Layer | Tools |
-|---|---|
-| Backend | Java 21, Spring Boot 3.5, Spring Security (JWT), Spring Data JPA |
-| Database | MySQL |
-| Frontend | React, TypeScript, Vite |
-| AI | Groq API (Llama 3.1) |
+| Layer    | Tools                                                            |
+| -------- | ---------------------------------------------------------------- |
+| Backend  | Java 21, Spring Boot 3.5, Spring Security (JWT), Spring Data JPA |
+| Database | MySQL                                                            |
+| Frontend | React, TypeScript, Vite                                          |
+| AI       | Groq API (openai/gpt-oss-120b)                                             |
 
 ## Project structure
 
@@ -63,7 +61,7 @@ GROQ_API_KEY='your_groq_key'
 
 ```bash
 cd crm-backend
-set -a; source .env; set +a
+set -a; source .env; set +a;
 ./mvnw spring-boot:run
 ```
 

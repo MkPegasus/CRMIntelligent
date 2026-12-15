@@ -92,23 +92,7 @@ export function LoginPage() {
             </form>
 
             <div className="mt-6 border-t pt-4">
-              <p className="text-sm text-muted-foreground mb-3 text-center">
-                Demo Accounts
-              </p>
-              <div className="space-y-2 text-xs text-muted-foreground">
-                <div className="flex justify-between items-center p-2 rounded-md bg-muted/50">
-                  <span>Sales Rep</span>
-                  <code className="text-foreground">sarah.johnson@company.com</code>
-                </div>
-                <div className="flex justify-between items-center p-2 rounded-md bg-muted/50">
-                  <span>Sales Manager</span>
-                  <code className="text-foreground">emily.rodriguez@company.com</code>
-                </div>
-                <div className="flex justify-between items-center p-2 rounded-md bg-muted/50">
-                  <span>Admin</span>
-                  <code className="text-foreground">david.kim@company.com</code>
-                </div>
-              </div>
+              
             </div>
           </CardContent>
         </Card>
