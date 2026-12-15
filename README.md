@@ -13,13 +13,13 @@ Academic project, defended in June 2026.
 - User management with JWT authentication
 - AI assistant: email drafting, lead summaries, priority suggestions
 
-<!-- Screenshots: add the images to docs/, then remove this comment wrapper
+
 ## Preview
 
 ![Dashboard](docs/dashboard.png)
 ![Pipeline](docs/pipeline.png)
-![AI assistant](docs/ai-assistant.png)
--->
+<!-- ![AI assistant](docs/ai-assistant.png) -->
+
 
 ## Tech stack
 
