@@ -42,6 +42,9 @@ public class AuthService {
     }
 
     public UserResponseDTO register(UserRequestDTO dto) {
+        if (userRepository.count() > 0) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Registration  is closed");
+        }
         if (userRepository.existsByEmail(dto.getEmail())) {
             throw new RuntimeException("Email déjà utilisé");
         }
